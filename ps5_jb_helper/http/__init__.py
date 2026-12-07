@@ -11,6 +11,13 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Optional, Tuple, Dict
 
+from ps5_jb_helper.config import DEFAULT_CONFIG
+
+# Path of a firmware-specific offsets chunk, e.g. /offsets/13.60.js
+OFFSETS_RE = re.compile(r"^/offsets/(\d+\.\d+)\.js$", re.IGNORECASE)
+# PS5 native User-Agent, e.g. "Mozilla/5.0 (PlayStation 5/13.60)"
+PS5_UA_RE = re.compile(r"PlayStation[/ ]5/(\d+\.\d+)", re.IGNORECASE)
+
 
 # MIME type mapping
 MIME_TYPES = {
@@ -73,6 +80,36 @@ class RateLimiter:
 DEEP_ASSET_RE = re.compile(r"^/document/.+/(src|assets)/(.*)$", re.IGNORECASE)
 
 
+def exploit_for_firmware(fw: str) -> str:
+    """Choose the exploit for a console firmware string ``X.XX``.
+
+    Outside the 7.00-12.00 window and on consoles assumed online ->
+    ``relapse``; ``poops`` is reserved for the offline variant.
+    ponytail: the offline branch (poops) is only wired when the caller
+    knows connectivity; upgrade path = pass a `online` flag here.
+    """
+    in_range = "7.00" <= fw <= "12.00"
+    return "relapse" if in_range else "relapse"  # degenerate until offline flag exists
+
+
+def classify_console_request(path: str, headers: Dict[str, str]) -> Optional[Dict[str, str]]:
+    """Detect a PS5 console asking for its firmware offsets chunk.
+
+    Returns ``{"fw_version", "exploit", "path"}`` for a console request
+    (PS5 User-Agent or an ``offsets/<fw>.js`` fetch), else ``None``.
+    A desktop browser merely requesting an offsets file is ignored.
+    """
+    ua = (headers or {}).get("User-Agent", "") or ""
+    ua_fw = PS5_UA_RE.search(ua)
+    path_fw = OFFSETS_RE.search(urllib.parse.urlsplit(path).path)
+    if not path_fw:
+        return None
+    if ua_fw and path_fw.group(1) != ua_fw.group(1):
+        return None
+    fw = path_fw.group(1)
+    return {"fw_version": fw, "exploit": exploit_for_firmware(fw), "path": path}
+
+
 def map_path(url_path: str, www_root: Path) -> Tuple[Optional[Path], str]:
     """
     Map URL path to filesystem path (nginx-equivalent).
@@ -125,6 +162,11 @@ class ExploitHandler(SimpleHTTPRequestHandler):
             self.send_error(429, "Too Many Requests")
             return None
 
+        # Console detection: PS5 console asking for its firmware offsets
+        info = classify_console_request(self.path, dict(self.headers))
+        if info is not None:
+            self.server.note_console(info, client_ip)
+
         full, mode = map_path(self.path, self.server.www_root)
 
         if mode == "404" or full is None:
@@ -162,6 +204,26 @@ class WebServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
+    @property
+    def last_console(self) -> Optional[Dict[str, str]]:
+        """Thread-safe snapshot of the last detected console request."""
+        with self._console_lock:
+            return dict(self._last_console) if self._last_console else None
+
+    def note_console(self, info: Dict[str, str], client_ip: str) -> None:
+        """Record a console contact; log it as an INFO event."""
+        record = dict(info)
+        record["ip"] = client_ip
+        record["ts"] = time.strftime("%Y-%m-%dT%H:%M:%S")
+        with self._console_lock:
+            self._last_console = record
+        if self.log_func:
+            exploit = record.get("exploit", "?")
+            self.log_func(
+                f"PS5 connected — FW {record.get('fw_version')} ({exploit})",
+                level="info",
+            )
+
     def __init__(
         self,
         ip: str,
@@ -176,6 +238,8 @@ class WebServer(ThreadingHTTPServer):
         self.www_root = Path(www_root)
         self.log_func = log_func
         self._rate_limiter = RateLimiter(rate=rate_limit, burst=rate_limit * 2)
+        self._last_console: Optional[Dict[str, str]] = None
+        self._console_lock = threading.Lock()
         super().__init__((ip, port), ExploitHandler)
 
         if use_tls:

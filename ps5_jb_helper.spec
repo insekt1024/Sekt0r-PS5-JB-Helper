@@ -16,8 +16,8 @@ a = Analysis(
         ('ps5_jb_helper/i18n/fa.json', 'ps5_jb_helper/i18n'),
     ],
     hiddenimports=[
-        'tkinter',
-        'tkinter.ttk',
+        '',
+        '.ttk',
         'json',
         'ssl',
         'socket',

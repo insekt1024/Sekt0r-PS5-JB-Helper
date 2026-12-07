@@ -2,7 +2,9 @@
 
 Run:  python -m pytest tests/ -q
 """
+import copy
 import hashlib
+import re
 import socket
 import struct
 import threading
@@ -46,7 +48,69 @@ def test_config_roundtrip(tmp_path):
     p = tmp_path / "config.json"
     save_config(DEFAULT_CONFIG, p)
     loaded = load_config(p)
-    assert loaded["upstream"]["host_repo"] == "arg0WAK/WAK1360-Relapse"
+    assert loaded["upstream"]["host_repo"] == "itsPLK/ps5-webkit-autoloader"
+
+
+# --- autoloader upgrade (itsPLK/ps5-webkit-autoloader v0.8.4) ----------------
+def test_default_config_autoloader_upstream_keys():
+    up = DEFAULT_CONFIG["upstream"]
+    assert up["exploit_repo"] == "itsPLK/ps5-webkit-autoloader"
+    assert up["exploit_ref"] == "v0.8.4"
+    assert up["host_asset_url"] == (
+        "https://github.com/itsPLK/ps5-webkit-autoloader/releases/download/"
+        "v0.8.4/webkit-autoloader-host_v0.8.4.py"
+    )
+    assert re.fullmatch(r"[a-f0-9]{64}", up["host_asset_sha256"])
+    assert up["host_asset_sha256"] == (
+        "753f01f0092542078d8285d80b0c70fdf8b11d80ec6e982358d146e16bb5b108"
+    )
+    fb = up["legacy_fallback"]
+    assert fb["host_repo"] == "arg0WAK/WAK1360-Relapse"
+    assert fb["host_ref"] == "b2398fd5bea116f990595e0a187ae94d8c6db43d"
+
+
+def test_firmware_matrix_extended_to_wobkot_range():
+    fw = DEFAULT_CONFIG["firmware"]
+    assert fw["min_version"] == "3.00"
+    assert fw["max_version"] == "13.60"
+    assert "3.00" in fw["supported"]
+    for low in ("3.10", "3.20", "4.00", "4.02", "4.03", "4.50", "4.51"):
+        assert low in fw["supported"]
+
+
+def test_firmware_exploit_map_policy():
+    em = DEFAULT_CONFIG["firmware"]["exploit_map"]
+    assert em["default"] == "relapse"
+    assert em["outside_range"] == "relapse"
+    rng = em["range"]
+    assert (rng["min"], rng["max"]) == ("7.00", "12.00")
+    assert rng["online"] == "relapse"
+    assert rng["offline"] == "poops"
+
+
+def test_payload_upload_settings():
+    p = DEFAULT_CONFIG["payloads"]
+    assert p["max_upload_mb"] == 64
+    assert p["autoload_elf"] is None
+
+
+def test_validate_config_rejects_bad_new_keys():
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    cfg["upstream"]["host_asset_sha256"] = "nothex"
+    ok, errors = validate_config(cfg)
+    assert ok is False and errors
+
+    cfg = copy.deepcopy(DEFAULT_CONFIG)
+    cfg["payloads"]["max_upload_mb"] = "64"
+    ok2, errors2 = validate_config(cfg)
+    assert ok2 is False and errors2
+
+
+def test_config_new_keys_roundtrip(tmp_path):
+    p = tmp_path / "config.json"
+    save_config(DEFAULT_CONFIG, p)
+    loaded = load_config(p)
+    assert loaded == DEFAULT_CONFIG
 
 
 # --------------------------------------------------------------------------- #
@@ -126,20 +190,26 @@ def www_tree():
 
     index = (
         "<html><head><base href=\"/\">"
+        '<script src="app.js"></script>'
         '<script src="src/helper.js"></script>'
         '<script src="src/force-ready.js"></script>'
+        '<script src="src/firmware.js"></script>'
         '<link rel="stylesheet" href="assets/index.css"></head>'
         "<body>WAK</body></html>"
     )
     write("index.html", index)
+    write("app.js", "//app")
     write("src/helper.js", "//helper")
     write("src/force-ready.js", "//force-ready")
-    write("assets/index.css", "body{}")
     write("src/firmware.js", "//fw")
-    for p in CFG["payloads"]["required"]:
-        write(f"payloads/{p}", "")
+    write("assets/index.css", "body{}")
     write("payloads/payloads.json", "{}")
     write("offsets/13.60.js", "()")
+    write("shared/elfldr-ps5-v0.27-b57d0e9.elf", "")
+    write("shared/kexp-v0.8-24cf6e5.bin", "")
+    write("src/wobkot_adapter.js", "//wobkot")
+    for payload in CFG["payloads"]["required"]:
+        write(f"payloads/{payload}", "")
     yield tmp
     shutil.rmtree(tmp, ignore_errors=True)
 
@@ -205,7 +275,7 @@ def test_download_file_from_local(tmp_path):
     source = tmp_path / "src.bin"
     source.write_bytes(data)
     dest = tmp_path / "out.bin"
-    digest = download_file("file://" + str(source), dest)
+    digest = download_file(source.as_uri(), dest)
     assert digest.lower() == hashlib.sha256(data).hexdigest()
     assert dest.read_bytes() == data
 

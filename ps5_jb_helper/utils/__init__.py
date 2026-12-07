@@ -75,14 +75,18 @@ def verify_www(www_root: Path, required_files: List[str]) -> List[str]:
 
 
 def compute_required_files(config: Dict[str, Any]) -> List[str]:
-    """Compute required files list from config."""
+    """Compute required files list from config (WebKit autoloader tree)."""
     required = [
         "index.html",
-        "src/firmware.js",
+        "app.js",
         "src/helper.js",
         "src/force-ready.js",
+        "src/firmware.js",
         "assets/index.css",
         "payloads/payloads.json",
+        "shared/elfldr-ps5-v0.27-b57d0e9.elf",
+        "shared/kexp-v0.8-24cf6e5.bin",
+        "src/wobkot_adapter.js",
     ]
     required.extend(f"payloads/{p}" for p in config.get("payloads", {}).get("required", []))
     required.append("offsets/13.60.js")  # Representative offset file
@@ -93,13 +97,15 @@ def create_manifest(
     www_root: Path,
     manifest_path: Path,
     config: Dict[str, Any],
-    ftpsrv_sha256: str,
+    installer_sha256: str,
+    ftpsrv_sha256: str = "",
 ) -> None:
     """Create manifest.json with download metadata."""
+    up = config["upstream"]
     manifest_data = {
-        "host_repo": config["upstream"]["host_repo"],
-        "host_ref": config["upstream"]["host_ref"],
-        "overlay": f"{config['upstream']['overlay_repo']}@{config['upstream']['overlay_branch']}",
+        "exploit_repo": up.get("exploit_repo", up.get("host_repo", "")),
+        "exploit_ref": up.get("exploit_ref", up.get("host_ref", "")),
+        "installer_sha256": installer_sha256,
         "ftpsrv": "v0.21.1",
         "ftpsrv_sha256": ftpsrv_sha256,
         "downloaded_at": time.strftime("%Y-%m-%d %H:%M:%S"),

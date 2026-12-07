@@ -82,7 +82,7 @@ def self_test(
 
             ok = code == want_code and (want_ctype is None or want_ctype in ctype)
             if want_code == 200 and want_ctype == "text/html":
-                ok = ok and b"WAK" in body and cache == "no-store"
+                ok = ok and b"webkit-autoloader" in body and cache == "no-store"
 
             results.append((f"HTTPS {path}", ok, f"HTTP {code}"))
         except Exception as e:

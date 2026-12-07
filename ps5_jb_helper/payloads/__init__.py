@@ -9,12 +9,14 @@ All downloads go through `pooch`_ (hash-verified, retryable, cached) instead of
 a hand-rolled ``urllib`` loop.
 
 .. _pooch: https://github.com/tsheo/pooch
+
 """
 from __future__ import annotations
 
 import hashlib
 import json
 import logging
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, List, MutableMapping, Optional
@@ -33,6 +35,7 @@ __all__ = [
     "PayloadHashError",
 ]
 
+
 def sha256_of(path: Path) -> Optional[str]:
     """SHA-256 of a file, or None when it cannot be read."""
     try:
@@ -46,6 +49,8 @@ logger = logging.getLogger("ps5_jb_helper.payloads")
 PAYLOAD_DIRNAME = "payloads"
 MANIFEST_NAME = "payload_lists.json"
 
+_INSTALLER_GLOB = "*-installer*.elf"
+
 
 class PayloadError(Exception):
     """Base error for the payload manager."""
@@ -57,6 +62,19 @@ class PayloadDownloadError(PayloadError):
 
 class PayloadHashError(PayloadError):
     """SHA-256 mismatch for a downloaded payload."""
+
+
+def sanitize_name(name: str) -> Optional[str]:
+    """Return a safe basename, or None when the name is suspicious.
+
+    Rejects directory components, leading dots, and anything but a plain
+    ``.elf`` filename (the only payload shape we serve).
+    """
+    if not name or name != os.path.basename(name) or name in (".", ".."):
+        return None
+    if name.startswith(".") or not name.endswith(".elf"):
+        return None
+    return name
 
 
 # --------------------------------------------------------------------------- #
@@ -158,10 +176,66 @@ class PayloadManager:
         self.dest_dir = self.www / PAYLOAD_DIRNAME
         self._lists_path = self.www / MANIFEST_NAME
         self.log = log or logging.getLogger("ps5_jb_helper")
+        self._autoload: Optional[str] = None
+        self._known_hashes: MutableMapping[str, str] = {}
 
     # -- registry ----------------------------------------------------------- #
     def _registry(self) -> MutableMapping[str, dict]:
         return CFG["payloads"].get("registry", {})
+
+    # -- upload (WebKit autoloader serves the installer elf at www root) ---- #
+    def register_uploaded(self, src: Path, name: Optional[str] = None) -> str:
+        """Validate an uploaded ELF and install it at the www root.
+
+        Checks the sanitized filename, ELF magic bytes, and the
+        ``payloads.max_upload_mb`` cap; stores it atomically at
+        ``www/<name>`` and records its digest for :meth:`verify`.
+        Raises ``PayloadError`` on any violation.
+        """
+        clean = sanitize_name(name or os.path.basename(str(src)))
+        if clean is None:
+            raise PayloadError(f"filename rejected: {name or src!r}")
+
+        size = Path(src).stat().st_size
+        max_bytes = CFG["payloads"]["max_upload_mb"] * 1024 * 1024
+        if size > max_bytes:
+            raise PayloadError(f"payload exceeds size limit of {CFG['payloads']['max_upload_mb']} MB")
+        if Path(src).read_bytes()[:4] != b"\x7fELF":
+            raise PayloadError("invalid ELF magic bytes (not a PS5 payload)")
+
+        self.www.mkdir(parents=True, exist_ok=True)
+        dest = self.www / clean
+        tmp = dest.with_name(dest.name + ".upload-part")
+        tmp.write_bytes(Path(src).read_bytes())
+        tmp.replace(dest)
+        self._known_hashes[clean] = sha256_of(dest) or ""
+        self.log.info("Registered uploaded payload %r", clean)
+        return clean
+
+    # -- autoload attribute --------------------------------------------------- #
+    def set_autoload(self, name: str) -> None:
+        self._autoload = sanitize_name(name) or name
+        CFG["payloads"]["autoload_elf"] = self._autoload
+
+    def get_autoload(self) -> Optional[str]:
+        return self._autoload
+
+    def get_autoload_selection(self) -> Optional[str]:
+        """Autoload target: explicit choice, else the unique installer glob hit."""
+        if self._autoload:
+            return self._autoload
+        matches = sorted(self.www.glob(_INSTALLER_GLOB)) if self.www.is_dir() else []
+        return matches[0].name if matches else None
+
+    def verify(self, name: str) -> bool:
+        """True when *name* still matches the digest recorded at install time."""
+        dst = self.www / name
+        current = sha256_of(dst)
+        if current is None:
+            return False
+        if name not in self._known_hashes:
+            self._known_hashes[name] = current
+        return current == self._known_hashes[name]
 
     # -- file manager -------------------------------------------------------- #
     def list_payloads(self) -> List[Payload]:
@@ -244,7 +318,13 @@ class PayloadManager:
                 size=meta.get("size", 0),
                 www_root=self.www,
             )
-            download_pooch(payload.url, payload.dest, payload.sha256, CFG["download"]["max_retries"], CFG["download"]["retry_delay"])
+            download_pooch(
+                payload.url,
+                payload.dest,
+                payload.sha256,
+                CFG["download"]["max_retries"],
+                CFG["download"]["retry_delay"],
+            )
             self.log.info("Installed payload %r", name)
             installed.append(name)
         return installed

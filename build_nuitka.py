@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Nuitka build script for SEKT0R AUTO JAILBREAK TOOLKIT (tkinter standalone).
+Nuitka build script for SEKT0R AUTO JAILBREAK TOOLKIT ().
 Builds a single-file Windows executable.
 """
 import subprocess
@@ -19,14 +19,14 @@ def build():
         "--product-name=SEKT0R AUTO JAILBREAK TOOLKIT",
         "--product-version=1.2.0",
         "--file-version=1.2.0",
-        "--file-description=SEKT0R AUTO JAILBREAK TOOLKIT - Self-host Relapse exploit",
+        "--file-description=SEKT0R AUTO JAILBREAK TOOLKIT - Self-host WebKit autoloader",
         "--copyright=MIT License - Security Research Only",
         "--assume-yes-for-downloads",
                 "--enable-plugin=tk-inter",
-                "--tcl-library-dir=C:\\Users\\META PC\\AppData\\Local\\Programs\\Python\\Python314\\tcl",
-                "--tk-library-dir=C:\\Users\\META PC\\AppData\\Local\\Programs\\Python\\Python314\\tcl",
                 "--include-package=cryptography",
                 "--include-package=pooch",
+                "--include-package=ps5_jb_helper",
+                "--include-data-dir=ps5_jb_helper/i18n=ps5_jb_helper/i18n",
                 # Data files to bundle
                 "--include-data-file=config.json=config.json",
                 "--include-data-dir=assets=assets",
@@ -35,7 +35,7 @@ def build():
                 # Output
                 "--output-dir=dist",
                 "--output-filename=SEKT0R-AUTO-JAILBREAK-TOOLKIT.exe",
-                "ps5_jb_helper.py",
+                "ps5_jb_helper_main.py",
     ]
 
     print("Running:", " ".join(cmd))

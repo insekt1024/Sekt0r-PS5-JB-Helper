@@ -20,12 +20,23 @@ CONFIG_SCHEMA = {
             "type": "object",
             "properties": {
                 "host_repo": {"type": "string"},
-                "host_ref": {"type": "string"},
-                "overlay_repo": {"type": "string"},
-                "overlay_branch": {"type": "string"},
-                "ftpsrv_url": {"type": "string", "format": "uri"},
-                "ftpsrv_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
-            },
+                                "host_ref": {"type": "string"},
+                                "overlay_repo": {"type": "string"},
+                                "overlay_branch": {"type": "string"},
+                                "exploit_repo": {"type": "string"},
+                                "exploit_ref": {"type": "string"},
+                                "host_asset_url": {"type": "string", "format": "uri"},
+                                "host_asset_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+                                "legacy_fallback": {
+                                    "type": "object",
+                                    "properties": {
+                                        "host_repo": {"type": "string"},
+                                        "host_ref": {"type": "string"},
+                                    },
+                                },
+                                "ftpsrv_url": {"type": "string", "format": "uri"},
+                                "ftpsrv_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+                            },
             "required": ["host_repo", "host_ref", "overlay_repo", "overlay_branch", "ftpsrv_url", "ftpsrv_sha256"]
         },
         "network": {
@@ -59,20 +70,32 @@ CONFIG_SCHEMA = {
             "required": ["dns_port", "http_port", "https_port", "static_ip", "static_mask", "ps5_ip", "upstream_dns", "guide_domains", "block_domains"]
         },
         "payloads": {
-            "type": "object",
-            "properties": {
-                "required": {"type": "array", "items": {"type": "string"}},
-                "optional": {"type": "array", "items": {"type": "string"}}
-            },
-            "required": ["required", "optional"]
-        },
+                    "type": "object",
+                    "properties": {
+                        "required": {"type": "array", "items": {"type": "string"}},
+                                                "optional": {"type": "array", "items": {"type": "string"}},
+                                                "max_upload_mb": {"type": "integer", "minimum": 1},
+                                                "autoload_elf": {"type": ["string", "null"]},
+                        "auto_install": {"type": "boolean"},
+                                                "registry": {"type": "object"}
+                                            },
+                    "required": ["required", "optional"]
+                },
+                "console": {
+                    "type": "object",
+                    "properties": {
+                        "selected": {"type": "string", "enum": ["ps5", "ps4"]},
+                        "ps4": {"type": "object"}
+                    }
+                },
         "firmware": {
             "type": "object",
             "properties": {
                 "min_version": {"type": "string"},
-                "max_version": {"type": "string"},
-                "supported": {"type": "array", "items": {"type": "string"}}
-            },
+                                "max_version": {"type": "string"},
+                                "supported": {"type": "array", "items": {"type": "string"}},
+                                "exploit_map": {"type": "object"}
+                            },
             "required": ["min_version", "max_version", "supported"]
         },
         "download": {
@@ -126,10 +149,20 @@ CONFIG_SCHEMA = {
 DEFAULT_CONFIG = {
     "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "1.2.0", "author": "Security Research", "license": "MIT"},
     "upstream": {
-        "host_repo": "arg0WAK/WAK1360-Relapse",
+        "host_repo": "itsPLK/ps5-webkit-autoloader",
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
         "overlay_repo": "ThatRetiredDude/ps5-relapse-selfhost",
-        "overlay_branch": "main",
+                "overlay_branch": "main",
+                # Wobkot/itsPLK upstream (v0.8.4): a single host.py asset whose embedded
+                # serve tree replaces the zip+overlay flow. Pinned by tag + sha256.
+                "exploit_repo": "itsPLK/ps5-webkit-autoloader",
+                "exploit_ref": "v0.8.4",
+                "host_asset_url": "https://github.com/itsPLK/ps5-webkit-autoloader/releases/download/v0.8.4/webkit-autoloader-host_v0.8.4.py",
+                "host_asset_sha256": "753f01f0092542078d8285d80b0c70fdf8b11d80ec6e982358d146e16bb5b108",
+                "legacy_fallback": {
+                    "host_repo": "arg0WAK/WAK1360-Relapse",
+                    "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
+                },
         "ftpsrv_url": "https://github.com/ps5-payload-dev/ftpsrv/releases/download/v0.21.1/ftpsrv-ps5.elf",
         "ftpsrv_sha256": "7d4b31c83eae4e056580482a3a074e1db25922efc74ac1e439473b45d71a5938"
     },
@@ -152,7 +185,10 @@ DEFAULT_CONFIG = {
         "https_rate_limit": 50
     },
     "payloads": {
-        "required": ["OnionHEN.elf", "kstuff.elf", "shadowmountplus.elf", "ftpsrv-ps5.elf"],
+        "max_upload_mb": 64,
+        "autoload_elf": None,  # null = auto-pick installer .elf from www root
+        "auto_install": True,  # GUI auto-install toggle default (Lane E)
+        "required": ["ftpsrv-ps5.elf"],
         "optional": [
             "elfldr-ps5-1360.elf",
             "kexp_2026_05_25.bin",
@@ -160,17 +196,55 @@ DEFAULT_CONFIG = {
             "webfile-manager.elf",
         ],
         "registry": {
-            "webfile-manager.elf": {
-                "url": "https://github.com/owendswang/ps5-web-file-manager/releases/download/v1.14/web-file-mgr-v1.14.elf",
-                "sha256": None,
-                "group": "optional",
-            }
-        },
-    },
+                    "webfile-manager.elf": {
+                        "url": "https://github.com/owendswang/ps5-web-file-manager/releases/download/v1.14/web-file-mgr-v1.14.elf",
+                        "sha256": "8493c0bd11d77f9cce4b6c93564ffcae7185a5b530ecf856a768519c2514e231",
+                        "group": "optional",
+                    }
+                },
+            },
+            # Per-console overrides. PS5 keeps using the flat upstream/payloads/firmware
+            # keys above (active_console() maps them); PS4-specific data lives here.
+            "console": {
+                "selected": "ps5",
+                "ps4": {
+                    "host_repo": "EEJTek/PS4-Offine-Host",
+                    "host_ref": "845ede068fb16236f2935a1f78897b1b2e450272",
+                    "host_sha256": "3f0c93284d4915c5aeaa5ac661869da12b1c57efb387958bb6b9a5200a6b72c7",
+                    "www_dir": "www-ps4",
+                    "firmware": {
+                        "min_version": "5.05",
+                        "max_version": "13.52",
+                        "supported": [
+                            "5.05", "6.00", "6.02", "6.20", "6.50", "6.70", "6.71", "6.72",
+                            "7.00", "7.01", "7.02", "7.50", "7.51", "7.55",
+                            "8.00", "8.01", "8.02", "8.03", "8.50", "8.52",
+                            "9.00", "9.03", "9.04", "9.50", "9.51", "9.60",
+                            "10.00", "10.01", "10.50", "10.70", "10.71",
+                            "11.00", "11.02", "11.10", "11.50", "11.52",
+                            "12.00", "12.02", "12.50", "13.00", "13.02", "13.50", "13.52",
+                        ],
+                    },
+                    "block_domains": [
+                        "update.playstation.net", "update.playstation.com",
+                        "dservices.playstation.net", "fms.playstation.net",
+                        "pst-patch.playstation.net",
+                        "sonyentertainmentnetwork.com", "scea.com",
+                    ],
+                    "payloads": {"required": [], "optional": [], "registry": {}},
+                },
+            },
     "firmware": {
-        "min_version": "7.00",
+        "min_version": "3.00",
         "max_version": "13.60",
+        # Wobkot range policy: <7.00 or >12.00 relapse; 7.00-12.00 relapse online / poops offline.
+        "exploit_map": {
+            "default": "relapse",
+            "outside_range": "relapse",
+            "range": {"min": "7.00", "max": "12.00", "online": "relapse", "offline": "poops"},
+        },
         "supported": [
+            "3.00", "3.10", "3.20", "4.00", "4.02", "4.03", "4.50", "4.51",
             "7.00", "7.01", "7.02", "7.10", "7.11", "7.20", "7.30", "7.40", "7.50", "7.51", "7.55", "7.60", "7.61",
             "8.00", "8.01", "8.03", "8.10", "8.20", "8.21", "8.30", "8.40", "8.50", "8.51", "8.52", "8.60", "8.61",
             "9.00", "9.03", "9.04", "9.10", "9.20", "9.30", "9.40", "9.50", "9.51", "9.60",
@@ -204,6 +278,10 @@ DEFAULT_CONFIG = {
 }
 
 
+# Snapshot of console.ps4 defaults; deep-merged with user overrides.
+PS4_CONSOLE_DEFAULT: Dict[str, Any] = DEFAULT_CONFIG["console"]["ps4"]
+
+
 def deep_merge(base: dict, override: dict) -> dict:
     """Deep merge two dictionaries."""
     result = base.copy()
@@ -213,6 +291,42 @@ def deep_merge(base: dict, override: dict) -> dict:
         else:
             result[k] = v
     return result
+
+
+def active_console(cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Resolved view of the selected console's console-specific config keys.
+
+    PS5 keeps the flat top-level keys (upstream / payloads / firmware /
+    network.block_domains); PS4 reads them from ``console.ps4``. Callers get
+    the same shape either way: name, label, upstream, payloads, firmware,
+    block_domains, www_dir.
+    """
+    name = cfg.get("console", {}).get("selected", "ps5")
+    if name != "ps4":
+        return {
+            "name": "ps5",
+            "label": "PS5",
+            "upstream": cfg["upstream"],
+            "payloads": cfg["payloads"],
+            "firmware": cfg["firmware"],
+            "block_domains": cfg["network"]["block_domains"],
+            "www_dir": "www",
+        }
+    p4 = deep_merge(PS4_CONSOLE_DEFAULT, cfg.get("console", {}).get("ps4", {}) or {})
+    return {
+        "name": "ps4",
+        "label": "PS4",
+        "upstream": {
+            "host_repo": p4["host_repo"],
+            "host_ref": p4["host_ref"],
+            "host_sha256": p4.get("host_sha256"),
+            "host_url": p4.get("host_url"),
+        },
+        "payloads": p4["payloads"],
+        "firmware": p4["firmware"],
+        "block_domains": p4["block_domains"],
+        "www_dir": p4["www_dir"],
+    }
 
 
 def validate_config(config: dict) -> tuple[bool, list[str]]:

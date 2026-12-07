@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-SEKT0R AUTO JAILBREAK TOOLKIT — self-host the Relapse exploit (firmware 7.00–13.60).
+SEKT0R AUTO JAILBREAK TOOLKIT — self-host the WebKit autoloader (firmware 3.00–13.60).
 
 Downloads the public exploit host page from GitHub, then runs a local
 DNS + HTTP/HTTPS server so the PS5 User's Guide loads the exploit page
 over a LAN cable. Standard library only (Python 3.9+), GUI via tkinter.
 
 MIT License (this file). Downloaded exploit content keeps its upstream
-licenses: WAK1360-Relapse GPL-3.0, Relapse-Exploit MIT, ftpsrv upstream.
+licenses: ps5-webkit-autoloader upstream, Relapse-Exploit MIT, ftpsrv upstream.
 For security research on a console you own. No piracy content included.
 """
 
@@ -63,10 +63,8 @@ I18N_DIR = BASE / "ps5_jb_helper" / "i18n"
 CFG = load_config(CONFIG_FILE)
 
 # Extracted config values for convenience
-HOST_REPO = CFG["upstream"]["host_repo"]
-HOST_REF = CFG["upstream"]["host_ref"]
-HOST_ZIP = f"https://codeload.github.com/{HOST_REPO}/zip/{HOST_REF}"
-OVERLAY_RAW = f"https://raw.githubusercontent.com/{CFG['upstream']['overlay_repo']}/{CFG['upstream']['overlay_branch']}/overlay/"
+EXPLOIT_REPO = CFG["upstream"]["exploit_repo"]
+EXPLOIT_REF = CFG["upstream"]["exploit_ref"]
 OVERLAY_FILES = ["index.html", "src/firmware.js", "src/helper.js", "src/force-ready.js"]
 OVERLAY_PAYLOADS_JSON = "payloads.json"
 FTPSRV_URL = CFG["upstream"]["ftpsrv_url"]
@@ -585,7 +583,50 @@ class App:
             self.root.destroy()
 
 
-def main() -> None:
+def _cli_self_test() -> int:
+    """Headless gate: ensure serve tree, boot servers, run self-test. Exit code 0 = pass."""
+    def log(msg: str, level: str = "info") -> None:
+        print(f"[{level}] {msg}")
+
+    if not (WWW / "index.html").is_file():
+        download_all(WWW, log, config=CFG)
+    problems = verify_www(WWW, REQUIRED_FILES)
+    if problems:
+        for prob in problems:
+            log(prob, "error")
+        return 1
+    if not ensure_cert(ASSETS):
+        return 1
+    ip = pick_default_interface(list_interfaces())
+    servers = []
+    try:
+        s1 = DNSServer(ip, DNS_PORT, GUIDE_DOMAINS, BLOCK_DOMAINS, UPSTREAM_DNS)
+        servers.append(s1)
+        s2 = WebServer(ip, HTTP_PORT, WWW, log)
+        servers.append(s2)
+        crt, key = get_cert_paths(ASSETS)
+        servers.append(WebServer(ip, HTTPS_PORT, WWW, log, use_tls=True, cert_path=crt, key_path=key))
+    except OSError as e:
+        for s in servers:
+            s.shutdown()
+            s.server_close()
+        log(f"bind failed: {e}", "error")
+        return 1
+    for s in servers:
+        threading.Thread(target=s.serve_forever, daemon=True).start()
+    try:
+        ok = run_self_test(ip, CFG, log)
+    finally:
+        for s in servers:
+            s.shutdown()
+            s.server_close()
+    return 0 if ok else 1
+
+
+def main(argv=None) -> None:
+    argv = sys.argv[1:] if argv is None else argv
+    if "--self-test" in argv:
+        sys.exit(_cli_self_test())
     root = tk.Tk()
     App(root)
     root.mainloop()

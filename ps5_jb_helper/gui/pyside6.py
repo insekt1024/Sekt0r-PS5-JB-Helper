@@ -10,6 +10,8 @@ Falls back to the tkinter app if PySide6 is unavailable.
 from __future__ import annotations
 
 import ctypes
+import hashlib
+import os
 import queue
 import sys
 import threading
@@ -20,15 +22,19 @@ from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QClipboard, QFont, QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QComboBox,
+    QFileDialog,
     QFrame,
+    QHBoxLayout,
     QLabel,
     QLayout,
-    QHBoxLayout,
     QMainWindow,
     QProgressBar,
     QPushButton,
     QScrollBar,
+    QTableWidget,
+    QTableWidgetItem,
     QTextEdit,
     QVBoxLayout,
     QWidget,
@@ -62,7 +68,10 @@ from ps5_jb_helper import (
     STATIC_IP,
     STATIC_MASK,
     PS5_IP,
+    REQUIRED_FILES,
 )
+from ps5_jb_helper.payloads import PayloadError, PayloadManager
+from ps5_jb_helper.utils import format_bytes, read_manifest
 from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
 
 # ─── constants ─────────────────────────────────────────────────────────────
@@ -74,7 +83,7 @@ APP_VER = "1.2.0"
 def _get_base() -> Path:
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-    return Path(__file__).resolve().parent.parent
+    return Path(__file__).resolve().parent.parent.parent  # = ps5_jb_helper.BASE
 
 
 BASE = _get_base()
@@ -83,6 +92,31 @@ ASSETS = BASE / "assets"
 MANIFEST = BASE / "manifest.json"
 LOG_FILE = BASE / "ps5_jb_helper.log"
 I18N_DIR = BASE / "ps5_jb_helper" / "i18n"
+
+
+# ─── pure helpers (GUI Lane E) ─────────────────────────────────────────────
+
+def console_status_text(record, t):
+    """Status line text for a detected console record (None → idle)."""
+    if not record:
+        return t("console_idle")
+    return t("console_hit",
+             fw=record.get("fw_version", "?"), exploit=record.get("exploit", "?"),
+             ts=record.get("ts", ""))
+
+
+def fw_unsupported(fw, cfg):
+    """True when a console-reported firmware is outside the supported range."""
+    if not fw:
+        return False
+    return fw not in cfg["firmware"]["supported"]
+
+
+def served_version_text(cfg, manifest):
+    """Version line for the served autoloader build (manifest = read_manifest())."""
+    ref = cfg["upstream"]["exploit_ref"]
+    at = (manifest or {}).get("downloaded_at") or "—"
+    return f"Wobkot {ref} · {at}"
 
 
 # ─── QSS theme for the dark/light scheme ────────────────────────────────────
@@ -145,13 +179,19 @@ class AppWindow(QWidget):
 
         self._build_style()
         self._build()
+        self.setAcceptDrops(True)
         self.refresh_interfaces()
         self.refresh_files_status()
+        self.refresh_payloads()
+        self.refresh_console_status()
         self.logger.info(f"{APP_NAME} v{APP_VER} — {self.t('exit_hint')}")
 
         self._drain_timer = QTimer(self)
         self._drain_timer.timeout.connect(self._drain)
         self._drain_timer.start(100)
+        self._console_timer = QTimer(self)
+        self._console_timer.timeout.connect(self.refresh_console_status)
+        self._console_timer.start(1000)
         self.setAttribute(Qt.WA_DeleteOnClose)
 
     # -- i18n / style ------------------------------------------------------ #
@@ -195,6 +235,13 @@ class AppWindow(QWidget):
         self.lbl_fw_info = QLabel(self.t("firmware_info"))
         self.lbl_fw_info.setObjectName("DimLabel")
         outer.addWidget(self.lbl_fw_info)
+
+        self.lbl_console = QLabel(self.t("console_idle"))
+        self.lbl_console.setObjectName("DimLabel")
+        outer.addWidget(self.lbl_console)
+        self.lbl_version = QLabel(self.t("served_version", text=served_version_text(CFG, read_manifest(MANIFEST))))
+        self.lbl_version.setObjectName("DimLabel")
+        outer.addWidget(self.lbl_version)
 
         row = QHBoxLayout()
         row.setSpacing(8)
@@ -263,6 +310,33 @@ class AppWindow(QWidget):
         self.btn_dl_opt.clicked.connect(self.on_dl_optional)
         helpers.addWidget(self.btn_dl_opt)
         outer.addLayout(helpers)
+
+        pay = QFrame()
+        pay_layout = QVBoxLayout(pay)
+        pay_layout.setContentsMargins(10, 6, 10, 6)
+        pay_head = QHBoxLayout()
+        self.lbl_payloads = QLabel(self.t("payloads"))
+        pay_head.addWidget(self.lbl_payloads)
+        pay_head.addStretch()
+        self.btn_add_payload = QPushButton(self.t("add_payload"))
+        self.btn_add_payload.clicked.connect(self.on_add_payload)
+        pay_head.addWidget(self.btn_add_payload)
+        pay_layout.addLayout(pay_head)
+        self.tbl_payloads = QTableWidget(0, 4)
+        self.tbl_payloads.verticalHeader().setVisible(False)
+        pay_layout.addWidget(self.tbl_payloads)
+        al = QHBoxLayout()
+        self.lbl_autoload = QLabel(self.t("autoload"))
+        al.addWidget(self.lbl_autoload)
+        self.cmb_autoload = QComboBox()
+        self.cmb_autoload.currentTextChanged.connect(self.on_autoload_changed)
+        al.addWidget(self.cmb_autoload)
+        self.chk_auto_install = QCheckBox(self.t("auto_install"))
+        self.chk_auto_install.setChecked(bool(CFG["payloads"].get("auto_install", True)))
+        self.chk_auto_install.toggled.connect(self.on_auto_install_toggled)
+        al.addWidget(self.chk_auto_install)
+        pay_layout.addLayout(al)
+        outer.addWidget(pay)
 
         stat = QHBoxLayout()
         stat.setSpacing(16)
@@ -346,6 +420,10 @@ class AppWindow(QWidget):
         self.lbl_steps.setText(self.t("steps", ps5_ip=PS5_IP, static_mask=STATIC_MASK, static_ip=STATIC_IP))
         self.lbl_disc.setText(self.t("disclaimer"))
         self.btn_lang.setText(self.t("lang"))
+        self.lbl_payloads.setText(self.t("payloads"))
+        self.btn_add_payload.setText(self.t("add_payload"))
+        self.lbl_autoload.setText(self.t("autoload"))
+        self.chk_auto_install.setText(self.t("auto_install"))
         self.refresh_files_status()
         self.refresh_server_status()
 
@@ -637,6 +715,98 @@ class AppWindow(QWidget):
             ok = run_elevated("netsh.exe",
                               f'advfirewall firewall add rule name="{name}" dir=in action=allow protocol={proto} localport={port}') and ok
         self.log(self.t("fw_done") if ok else self.t("elev_fail"), level="info" if ok else "error")
+
+    # -- payloads (TASK-31/32/34) ----------------------------------------- #
+
+    def refresh_payloads(self) -> None:
+        """List payloads served at the www root with size, hash and autoload state."""
+        names = sorted(p.name for p in WWW.glob("*.elf") if p.is_file())
+        cur = self.cmb_autoload.currentText()
+        self.cmb_autoload.blockSignals(True)
+        self.cmb_autoload.clear()
+        self.cmb_autoload.addItems(names)
+        want = CFG["payloads"].get("autoload_elf")
+        pick = want if want in names else (cur if cur in names else "")
+        self.cmb_autoload.blockSignals(False)
+        if pick:
+            self.cmb_autoload.setCurrentText(pick)
+        else:
+            self.cmb_autoload.setCurrentIndex(-1)
+        self.tbl_payloads.setHorizontalHeaderLabels([
+            self.t("payload_name"), self.t("payload_size"),
+            self.t("payload_hash"), self.t("payload_active"),
+        ])
+        self.tbl_payloads.setRowCount(len(names))
+        active = self.cmb_autoload.currentText()
+        for r, name in enumerate(names):
+            data = (WWW / name).read_bytes()
+            self.tbl_payloads.setItem(r, 0, QTableWidgetItem(name))
+            self.tbl_payloads.setItem(r, 1, QTableWidgetItem(format_bytes(len(data))))
+            self.tbl_payloads.setItem(r, 2, QTableWidgetItem(hashlib.sha256(data).hexdigest()[:12]))
+            self.tbl_payloads.setItem(r, 3, QTableWidgetItem("\u25cf" if name == active else ""))
+
+    def on_add_payload(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, self.t("add_payload"), "", "Payloads (*.elf)")
+        if not path:
+            return
+        self.add_payload_file(path)
+
+    def add_payload_file(self, path: str) -> None:
+        """Register one .elf file from the Add button or a drag-drop."""
+        try:
+            name = Path(path).name
+            if not name.lower().endswith(".elf"):
+                raise PayloadError(f'"{name}" is not a .elf payload')
+            PayloadManager(WWW, log=self.logger).register_uploaded(path)
+        except (PayloadError, OSError) as e:
+            self.log(self.t("upload_fail", err=e), level="error")
+            return
+        self.log(self.t("upload_ok", name=name))
+        self.refresh_payloads()
+
+    def dropEvent(self, event) -> None:
+        """Accept dropped .elf files (TASK-32)."""
+        mime = event.mimeData()
+        paths = [u.toLocalFile() for u in (mime.urls() if mime else []) if u.isLocalFile()]
+        elves = [p for p in paths if p.lower().endswith(".elf")]
+        if not elves:
+            return
+        event.accept()
+        for p in elves:
+            self.add_payload_file(p)
+
+    def on_autoload_changed(self, name: str) -> None:
+        if not name:
+            return
+        PayloadManager(WWW, log=self.logger).set_autoload(name)
+        self.refresh_payloads()
+
+    def on_auto_install_toggled(self, checked: bool) -> None:
+        CFG["payloads"]["auto_install"] = checked
+        save_config(CFG, CONFIG_FILE)
+
+    # -- console status (TASK-33/35/36) ------------------------------------ #
+
+    def refresh_version(self) -> None:
+        self.lbl_version.setText(self.t("served_version", text=served_version_text(CFG, read_manifest(MANIFEST))))
+
+    def refresh_console_status(self, record=None) -> None:
+        if record is None:
+            for s in self.servers:
+                r = getattr(s, "last_console", None)
+                if r:
+                    record = r
+                    break
+        self.lbl_console.setText(console_status_text(record, self.t))
+        fw = (record or {}).get("fw_version", "")
+        if fw and fw_unsupported(fw, CFG):
+            self.lbl_fw_info.setText(self.t("fw_unsupported", fw=fw))
+            self.lbl_fw_info.setObjectName("ErrorLabel")
+        else:
+            self.lbl_fw_info.setText(self.t("firmware_info"))
+            self.lbl_fw_info.setObjectName("DimLabel")
+        self.style().unpolish(self.lbl_fw_info)
+        self.style().polish(self.lbl_fw_info)
 
     def closeEvent(self, event) -> None:
         try:

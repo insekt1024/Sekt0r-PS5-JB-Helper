@@ -1,6 +1,6 @@
 # SEKT0R AUTO JAILBREAK TOOLKIT
 
-A self-contained, cross-platform tool to host the **Relapse exploit** (firmware 7.00–13.60) on your PC, so you can jailbreak your PS5 by simply connecting a LAN cable and entering a DNS address on the console.
+A self-contained, cross-platform tool to host the **WebKit autoloader** (PS5: firmware 3.00–13.60 via `manuals.playstation.net` redirect; PS4: PSPulse/GoldHEN 5.05–13.52 via the PS4 User Guide page, same DNS+HTTPS host machinery) on your PC, so you can jailbreak your PS5 by simply connecting a LAN cable and entering a DNS address on the console.
 
 > ⚠️ **Security Research Only** — For consoles you own. No piracy content included. Use at your own risk (ban/brick possible). Firmware 14.00+ cannot be jailbroken and PS5 cannot be downgraded. Turn OFF automatic updates.
 
@@ -8,18 +8,18 @@ A self-contained, cross-platform tool to host the **Relapse exploit** (firmware 
 
 ## Features
 
-- **One-click download** — Fetches pinned exploit host (WAK1360-Relapse), self-host overlay, and FTP payload from GitHub
-- **Integrity verified** — SHA-256 checks, manifest tracking, automatic retry with exponential backoff
+- **One-click download** — Fetches the pinned upstream host asset (`itsPLK/ps5-webkit-autoloader` @ `v0.8.4`, SHA-256 verified), extracts the serve tree, applies self-host shims + autoload overlay, then the FTP payload
+- **Integrity verified** — SHA-256 checks, manifest tracking (upstream repo/ref + installer hash), required-files gate before the tree goes live
+- **Autoloader GUI** — Choose the autoload `.elf` (installer elf auto-picked by default), toggle auto-install, live console last-hit status, served-version display, and a firmware-support warning banner (EN/FA)
+- **Payload pane** — Drag-and-drop / add `.elf` payloads (ELF magic `\x7fELF` validated), per-payload size + hash display, stored under `www/payloads/`
 - **Local DNS + HTTP/HTTPS** — Redirects Sony's User Guide domains to your PC; blocks update domains
 - **Self-signed TLS cert** — Auto-generates certificate for `manuals.playstation.net` (PS5 accepts the warning)
-- **Cross-platform GUI** — Dark-themed tkinter UI (Windows/Linux/macOS), bilingual EN/FA
+- **Cross-platform GUI** — Dark-themed PySide6 UI (tkinter fallback), bilingual EN/FA
 - **Admin helpers** — Set static IP, restore DHCP, add firewall rules (Windows UAC)
-- **Self-test** — End-to-end verification of DNS, HTTP, HTTPS before you connect the PS5
-- **Config-driven** — All parameters in `config.json` (ports, IPs, upstream sources, payloads)
-- **PyInstaller ready** — Build a single `.exe` with no Python installation required
+- **CLI self-test** — `python ps5_jb_helper_main.py --self-test` — headless end-to-end gate (download, serve, DNS/HTTPS probes) with exit code
+- **Config-driven** — All parameters in `config.json` (ports, IPs, upstream sources, payloads, autoload elf)
 - **Modular architecture** — Clean separation of concerns for maintainability (v1.2.0)
 - **DNS caching** — Response caching for improved performance (v1.2.0)
-- **Parallel downloads** — Optional payloads can be downloaded in parallel (v1.2.0)
 - **JSON schema validation** — Config validation with detailed error messages (v1.2.0)
 - **Reduced cert validity** — 1-year cert lifetime for better security (v1.2.0)
 
@@ -37,11 +37,17 @@ run.bat
 python ps5_jb_helper_main.py
 ```
 
-### Build Standalone EXE
+### Headless self-test (no console needed)
 ```bash
-pip install pyinstaller
-pyinstaller ps5_jb_helper.spec
-# Output: dist/Sekt0r Auto Jailbreak Tool.exe
+python ps5_jb_helper_main.py --self-test
+# exit 0 = all DNS/HTTP/HTTPS probes passed
+```
+
+### Build Standalone EXE (Nuitka onefile)
+```bash
+pip install -r requirements.txt nuitka
+python build_nuitka.py
+# Output: dist/SEKT0R-AUTO-JAILBREAK-TOOLKIT.exe
 ```
 
 ---
@@ -61,8 +67,10 @@ pyinstaller ps5_jb_helper.spec
    - **Same router:** Leave IP settings on Automatic
    - DNS Settings → Manual → Primary DNS: **the IP shown in app** · Secondary: `0.0.0.0`
 6. **Open** Settings → Guide & Tips → User's Guide → **Accept certificate warning**
-7. **WAK1360 page loads** → Press **START** (may need a few reloads — WebKit is finicky)
-8. **After success** → Open **PAYLOADS** → Load OnionHEN / kstuff / FTP Server
+7. **Autoloader page loads** → the chosen autoload `.elf` runs automatically (may need a few reloads — WebKit is finicky). Unsupported firmware shows a warning banner instead.
+8. **After success** → open **PAYLOADS** to add/remove `.elf` payloads (drag-and-drop), or hit **FTP Server** (`ftpsrv-ps5.elf`) for file transfer
+
+To change the boot payload: **Autoload** combo (default = latest staged installer elf) + **Auto-install** checkbox in the main window. The selection persists to `config.json` (`payloads.autoload_elf`).
 
 ---
 
@@ -70,30 +78,28 @@ pyinstaller ps5_jb_helper.spec
 
 | Range | Exploit | Status |
 |-------|---------|--------|
-| 7.00 – 13.60 | Relapse (WebKit + Kernel) | ✅ Supported |
+| 3.00 – 13.60 | WebKit autoloader (software only) | ✅ Supported |
 | 14.00+ | — | ❌ Impossible (no downgrade) |
 
-Full list in `config.json` → `firmware.supported` (60+ versions).
+Full list in `config.json` → `firmware.supported`. The GUI shows a warning banner when the connected console reports an unsupported firmware.
 
 ---
 
-## Payloads Included
+## Payloads
 
 | Payload | Purpose |
-|---------|
-| **OnionHEN.elf** | Homebrew enabler (HEN) |
-| **kstuff.elf** | Kernel tools / debugging |
-| **shadowmountplus.elf** | Filesystem mount utilities |
+|---------|---------|
+| **webkit-autoloader-installer_v0.8.4.elf** | Autoloader entry (staged from upstream, auto-selected by default) |
+| **shared/elfldr-ps5-v0.27-b57d0e9.elf** | ELF loader (upstream `shared/`) |
+| **shared/kexp-v0.8-24cf6e5.bin** | Kernel exploit binary (upstream `shared/`) |
 | **ftpsrv-ps5.elf** | FTP server for file transfer |
-| elfldr-ps5-1360.elf | ELF loader (optional) |
-| kexp_2026_05_25.bin | Kernel exploit binary (optional) |
-| nanodns.elf | DNS payload (optional) |
 | webfile-manager.elf | Web file manager (owendswang/ps5-web-file-manager) for PS5 LAN file access |
 
 Optional payloads are managed by the **payload manager** and downloadable
-via the UI (Download optional). Their source URL and SHA-256 are registered
-in `config/__init__.py` under `payloads.registry` (SHA-256 is validated at
-download unless left `null`).
+via the UI. Their source URL and SHA-256 are registered in
+`config/__init__.py` under `payloads.registry` (SHA-256 is validated at
+download unless left `null`). Uploaded payloads must be real ELF binaries
+(`\x7fELF` magic is checked; `.elf` suffix alone is not enough).
 
 ---
 
@@ -103,7 +109,7 @@ download unless left `null`).
 |------|----------|---------|
 | 53 | UDP | DNS (redirects Sony guide domains) |
 | 80 | TCP | HTTP (fallback) |
-| 443 | TLS | HTTPS (User Guide + exploit page) |
+| 443 | TLS | HTTPS (User Guide + autoloader page) |
 
 **Port 53 conflict?** Windows ICS (Internet Connection Sharing) often holds UDP 53. Disable ICS or use direct-cable + static IP mode.
 
@@ -112,9 +118,9 @@ download unless left `null`).
 ## Configuration
 
 Edit `config.json` to customize:
-- Upstream repos/refs (exploit host, overlay, ftpsrv)
+- Upstream (`upstream`): pinned host asset URL + SHA-256, exploit repo/ref, ftpsrv, legacy WAK1360 fallback
 - Network ports, static IP, DNS upstreams
-- Required/optional payloads
+- Payloads: required/optional lists, registry URLs, `autoload_elf`, `auto_install`, max upload size
 - GUI theme, colors, window size
 - Logging level, format
 
@@ -124,39 +130,44 @@ Edit `config.json` to customize:
 
 ```
 ps5-jb-helper/
-├── ps5_jb_helper_main.py   # Main application entry point
+├── ps5_jb_helper_main.py   # Main application entry point (GUI + --self-test CLI)
+├── build_nuitka.py         # Nuitka onefile Windows build
 ├── ps5_jb_helper/          # Modular package
 │   ├── __init__.py         # Package exports and constants
 │   ├── config/             # Configuration loading & validation
 │   ├── dns/                # DNS server with domain filtering
-│   ├── http/               # HTTP/HTTPS servers for exploit hosting
+│   ├── http/               # HTTP/HTTPS servers for hosting + FW classifier
 │   ├── download/           # Robust downloader with retry & verification
 │   ├── cert/               # TLS certificate management
 │   ├── network/            # Network interface & admin helpers
 │   ├── utils/              # Logging, verification, utilities
-│   ├── orchestrator/       # Download orchestration
+│   ├── orchestrator/       # Download orchestration (staging → swap)
+│   ├── payloads/           # Payload manager (ELF validation, registry)
+│   ├── gui/                # PySide6 GUI (payload pane, autoload controls)
 │   ├── selftest/           # End-to-end self-test
 │   └── i18n/               # Internationalization (EN/FA)
 ├── config.json             # All tunable parameters
-├── test_app.py             # Unit + live integration tests
 ├── run.bat                 # Windows launcher
 ├── ps5_jb_helper.spec      # PyInstaller build spec
 ├── assets/
 │   ├── manuals.crt         # TLS cert (auto-generated if missing)
 │   └── manuals.key         # TLS key (auto-generated if missing)
 └── www/                    # Downloaded at runtime (git-ignored)
-    ├── index.html          # Exploit page (WAK1360 + overlay)
-    ├── src/                # JS modules (firmware, helper, force-ready)
-    ├── assets/             # CSS, fonts
+    ├── index.html          # Autoloader page (overlay: autoload args + base href)
+    ├── app.js, style.css   # Upstream app entry
+    ├── src/                # JS modules (firmware, helper, force-ready shims)
+    ├── assets/             # CSS shim
     ├── payloads/           # .elf/.bin payloads + payloads.json
-    └── offsets/            # Firmware-specific offsets (7.00–13.60)
+    ├── shared/             # elfldr + kexp (upstream)
+    ├── vendor/wobkot/      # Vendored wobkot (upstream)
+    └── offsets/            # Firmware-specific offsets (3.00–13.60)
 ```
 
 ---
 
 ## Requirements
 
-- Python 3.9+ (tkinter &amp; `cryptography` included by default)
+- Python 3.9+ (tkinter included by default)
   - **Required by default:** `cryptography` for auto TLS cert generation.
     ```bash
     pip install -r requirements.txt
@@ -165,6 +176,7 @@ ps5-jb-helper/
 - `PySide6>=6.7` — default GUI toolkit (tkinter fallback still runs
   `ps5_jb_helper_main.py` if PySide6 is missing).
 - `pooch` — payload/host-page downloads with checksums and retry.
+- Nuitka — only for `python build_nuitka.py`.
 
 ---
 
@@ -173,9 +185,9 @@ ps5-jb-helper/
 ```bash
 git clone <this-repo>
 cd ps5-jb-helper
-python test_app.py          # Run unit tests
-python test_app.py --live   # Run live integration tests
-pyinstaller ps5_jb_helper.spec  # Build dist/PS5 Jailbreak Helper.exe
+python -m pytest -q                        # unit + integration tests
+python ps5_jb_helper_main.py --self-test   # live end-to-end gate
+python build_nuitka.py                     # dist/SEKT0R-AUTO-JAILBREAK-TOOLKIT.exe
 ```
 
 ---
@@ -187,7 +199,9 @@ pyinstaller ps5_jb_helper.spec  # Build dist/PS5 Jailbreak Helper.exe
 | "Port 53 bind failed" | Disable Windows ICS, or run as Admin + click Firewall rules |
 | "DNS not resolving on PS5" | Verify PC IP in app matches PS5 Primary DNS; disable IPv6 on PS5 |
 | "Certificate warning on PS5" | Normal — accept it (self-signed for `manuals.playstation.net`) |
-| "Exploit page stalls" | Reload User's Guide a few times; WebKit race condition is normal |
+| "Autoloader page stalls" | Reload User's Guide a few times; WebKit race condition is normal |
+| "Firmware not supported" banner | Console is below 3.00 or at 14.00+ — nothing to run |
+| "Upload rejected" | File is not an ELF binary — only `\x7fELF`-magic payloads are served |
 | "Download fails" | Check internet; GitHub rate limits; retry (auto-retries 3x) |
 | "No adapters found" | Ensure PC has IPv4 address; try Refresh button |
 
@@ -196,16 +210,17 @@ pyinstaller ps5_jb_helper.spec  # Build dist/PS5 Jailbreak Helper.exe
 ## License
 
 MIT (this code). Upstream content retains original licenses:
-- **WAK1360-Relapse** — GPL-3.0
-- **ps5-relapse-selfhost** — MIT
+- **ps5-webkit-autoloader** (itsPLK) — upstream license
+- **wobkot** — upstream license (vendored under `www/vendor/wobkot`)
+- **WAK1360-Relapse** — GPL-3.0 (legacy fallback, `config.json` → `upstream.legacy_fallback`)
 - **ftpsrv** — Upstream license
 
 ---
 
 ## Credits
 
-- **Relapse Exploit** — arg0WAK, TheOfficialFloW, et al.
-- **Self-host overlay** — ThatRetiredDude
+- **WebKit autoloader** — itsPLK
+- **Relapse exploit (legacy fallback)** — arg0WAK, TheOfficialFloW, et al.
 - **ftpsrv** — ps5-payload-dev
 - **PS5 Jailbreak research** — The entire PS5 scene
 

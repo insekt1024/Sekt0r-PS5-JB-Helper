@@ -15,6 +15,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Optional
 import socketserver
 
 # Import from new modular structure
@@ -181,7 +182,11 @@ def live():
     got = hashlib.sha256((WWW / "payloads" / "ftpsrv-ps5.elf").read_bytes()).hexdigest()
     check("ftpsrv sha256", got == FTPSRV_SHA256, got[:16] + "…")
     idx = (WWW / "index.html").read_text(encoding="utf-8")
-    check("overlay applied", 'base href="/"' in idx and "force-ready.js" in idx and "?v=4" in idx)
+    check("overlay applied", 'base href="/"' in idx and "force-ready.js" in idx)
+    check("overlay autoload arg", 'args: ["' in idx and '"]' in idx)
+    check("shared elfldr present", (WWW / "shared" / "elfldr-ps5-v0.27-b57d0e9.elf").is_file())
+    check("vendor wobkot present", (WWW / "vendor" / "wobkot" / "wobkot.js").is_file())
+    check("offsets chunk present", (WWW / "offsets" / "13.60.js").is_file())
 
     print("--- live: DNS + HTTP + HTTPS on loopback, real ports ---")
     ip = "127.0.0.1"
@@ -235,6 +240,20 @@ def live():
             urllib.request.urlopen(urllib.request.Request(f"http://{ip}:{TEST_HTTP_PORT}/nope.js"), timeout=5)
         except urllib.error.HTTPError as e:
             check("selftest HTTP missing", e.code == 404, f"code={e.code}")
+        installers = list(WWW.glob("*-installer*.elf")) + list(WWW.glob("webkit-autoloader-installer*.elf"))
+        rel = "/" + installers[0].name if installers else "/payloads/ftpsrv-ps5.elf"
+        r3 = urllib.request.urlopen(urllib.request.Request(f"http://{ip}:{TEST_HTTP_PORT}{rel}"), timeout=8)
+        check("selftest HTTP installer elf", r3.status == 200 and r3.headers.get("Content-Type") == "application/octet-stream" and r3.headers.get("Cache-Control") == "no-store", f"code={r3.status}")
+        r3.close()
+        for deep in ("/offsets/13.60.js", "/vendor/wobkot/wobkot.js"):
+            r4 = urllib.request.urlopen(f"http://{ip}:{TEST_HTTP_PORT}{deep}", timeout=8)
+            check(f"selftest HTTP {deep}", r4.status == 200 and r4.headers.get("Content-Type", "").startswith("text/javascript"))
+            r4.close()
+        r5 = urllib.request.urlopen(urllib.request.Request(f"http://{ip}:{TEST_HTTP_PORT}/offsets/13.60.js", headers={"User-Agent": "PlayStation 5/13.60"}), timeout=8)
+        r5.read()
+        r5.close()
+        lc = http.last_console
+        check("selftest console detection", lc is not None and lc.get("fw_version") == "13.60" and lc.get("exploit") == "relapse", str(lc))
     finally:
         for s in servers:
             s.shutdown()

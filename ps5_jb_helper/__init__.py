@@ -1,6 +1,6 @@
 """Main package init for PS5 Jailbreak Helper."""
 # Re-export key modules for backward compatibility
-from ps5_jb_helper.config import load_config, DEFAULT_CONFIG, validate_config, save_config, CFG
+from ps5_jb_helper.config import load_config, DEFAULT_CONFIG, active_console, validate_config, save_config, CFG
 from ps5_jb_helper.dns import DNSServer, DNSHandler, build_query_packet
 from ps5_jb_helper.http import WebServer, ExploitHandler, map_path, create_servers
 from ps5_jb_helper.download import download_file, DownloadError
@@ -26,8 +26,8 @@ ASSETS = BASE / "assets"
 MANIFEST = BASE / "manifest.json"
 LOG_FILE = BASE / "ps5_jb_helper.log"
 
-HOST_REPO = CFG["upstream"]["host_repo"]
-HOST_REF = CFG["upstream"]["host_ref"]
+EXPLOIT_REPO = CFG["upstream"]["exploit_repo"]
+EXPLOIT_REF = CFG["upstream"]["exploit_ref"]
 FTPSRV_SHA256 = CFG["upstream"]["ftpsrv_sha256"]
 
 REQUIRED_FILES = compute_required_files(CFG)
@@ -57,7 +57,7 @@ __all__ = [
     "self_test", "run_self_test",
     "I18n", "create_i18n",
     "BASE", "WWW", "ASSETS", "MANIFEST", "LOG_FILE",
-    "HOST_REPO", "HOST_REF", "FTPSRV_SHA256",
+    "EXPLOIT_REPO", "EXPLOIT_REF", "FTPSRV_SHA256",
     "REQUIRED_FILES",
     "GUIDE_DOMAINS", "BLOCK_DOMAINS", "UPSTREAM_DNS",
     "DNS_PORT", "HTTP_PORT", "HTTPS_PORT",
