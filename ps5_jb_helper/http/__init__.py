@@ -126,6 +126,10 @@ def map_path(url_path: str, www_root: Path) -> Tuple[Optional[Path], str]:
 
     rel = path.lstrip("/")
 
+    # Never serve dotfiles (e.g. .payload-digests.json)
+    if rel.startswith(".") or "/." in rel:
+        return None, "404"
+
     try:
         full = (www_root / rel).resolve()
         root = www_root.resolve()
