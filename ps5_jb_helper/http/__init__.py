@@ -153,7 +153,7 @@ class ExploitHandler(SimpleHTTPRequestHandler):
     """HTTP request handler for exploit hosting."""
 
     protocol_version = "HTTP/1.1"
-    server_version = "PS5JBHelper/1.2.0"
+    server_version = "PS5JBHelper/1.4.0"
 
     def send_head(self) -> Optional[io.BytesIO]:
         # Check rate limit

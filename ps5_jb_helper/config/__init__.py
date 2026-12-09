@@ -147,7 +147,7 @@ CONFIG_SCHEMA = {
 
 
 DEFAULT_CONFIG = {
-    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "1.2.0", "author": "Security Research", "license": "MIT"},
+    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "1.4.0", "author": "Security Research", "license": "MIT"},
     "upstream": {
         "host_repo": "itsPLK/ps5-webkit-autoloader",
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",

@@ -77,7 +77,7 @@ from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
 # ─── constants ─────────────────────────────────────────────────────────────
 
 APP_NAME = "Sekt0r Auto Jailbreak Tool"
-APP_VER = "1.2.0"
+APP_VER = "1.4.0"
 
 # Same base-dir resolution as the tkinter entry point.
 def _get_base() -> Path:

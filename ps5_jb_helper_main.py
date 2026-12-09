@@ -40,7 +40,7 @@ from ps5_jb_helper import (
 # ─── Constants ────────────────────────────────────────────────────────────
 
 APP_NAME = "SEKT0R AUTO JAILBREAK TOOLKIT"
-APP_VER = "1.2.0"
+APP_VER = "1.4.0"
 
 
 def _get_base() -> Path:
