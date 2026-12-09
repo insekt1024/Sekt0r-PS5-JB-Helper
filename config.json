@@ -71,6 +71,78 @@
       }
     }
   },
+  "console": {
+    "selected": "ps5",
+    "ps4": {
+      "host_repo": "EEJTek/PS4-Offine-Host",
+      "host_ref": "845ede068fb16236f2935a1f78897b1b2e450272",
+      "host_sha256": "3f0c93284d4915c5aeaa5ac661869da12b1c57efb387958bb6b9a5200a6b72c7",
+      "www_dir": "www-ps4",
+      "firmware": {
+        "min_version": "5.05",
+        "max_version": "13.52",
+        "supported": [
+          "5.05",
+          "6.00",
+          "6.02",
+          "6.20",
+          "6.50",
+          "6.70",
+          "6.71",
+          "6.72",
+          "7.00",
+          "7.01",
+          "7.02",
+          "7.50",
+          "7.51",
+          "7.55",
+          "8.00",
+          "8.01",
+          "8.02",
+          "8.03",
+          "8.50",
+          "8.52",
+          "9.00",
+          "9.03",
+          "9.04",
+          "9.50",
+          "9.51",
+          "9.60",
+          "10.00",
+          "10.01",
+          "10.50",
+          "10.70",
+          "10.71",
+          "11.00",
+          "11.02",
+          "11.10",
+          "11.50",
+          "11.52",
+          "12.00",
+          "12.02",
+          "12.50",
+          "13.00",
+          "13.02",
+          "13.50",
+          "13.52"
+        ]
+      },
+      "block_domains": [
+        "update.playstation.net",
+        "update.playstation.com",
+        "dservices.playstation.net",
+        "fms.playstation.net",
+        "pst-patch.playstation.net",
+        "sonyentertainmentnetwork.com",
+        "scea.com"
+      ],
+      "payloads": {
+        "required": [],
+        "optional": [],
+        "registry": {}
+      }
+    }
+  },
   "firmware": {
     "min_version": "3.00",
     "max_version": "13.60",
@@ -193,77 +265,5 @@
     "level": "INFO",
     "format": "[%(asctime)s] %(levelname)s: %(message)s",
     "max_lines": 1000
-  },
-  "console": {
-    "selected": "ps5",
-    "ps4": {
-      "host_repo": "EEJTek/PS4-Offine-Host",
-      "host_ref": "845ede068fb16236f2935a1f78897b1b2e450272",
-      "host_sha256": "3f0c93284d4915c5aeaa5ac661869da12b1c57efb387958bb6b9a5200a6b72c7",
-      "www_dir": "www-ps4",
-      "firmware": {
-        "min_version": "5.05",
-        "max_version": "13.52",
-        "supported": [
-          "5.05",
-          "6.00",
-          "6.02",
-          "6.20",
-          "6.50",
-          "6.70",
-          "6.71",
-          "6.72",
-          "7.00",
-          "7.01",
-          "7.02",
-          "7.50",
-          "7.51",
-          "7.55",
-          "8.00",
-          "8.01",
-          "8.02",
-          "8.03",
-          "8.50",
-          "8.52",
-          "9.00",
-          "9.03",
-          "9.04",
-          "9.50",
-          "9.51",
-          "9.60",
-          "10.00",
-          "10.01",
-          "10.50",
-          "10.70",
-          "10.71",
-          "11.00",
-          "11.02",
-          "11.10",
-          "11.50",
-          "11.52",
-          "12.00",
-          "12.02",
-          "12.50",
-          "13.00",
-          "13.02",
-          "13.50",
-          "13.52"
-        ]
-      },
-      "block_domains": [
-        "update.playstation.net",
-        "update.playstation.com",
-        "dservices.playstation.net",
-        "fms.playstation.net",
-        "pst-patch.playstation.net",
-        "sonyentertainmentnetwork.com",
-        "scea.com"
-      ],
-      "payloads": {
-        "required": [],
-        "optional": [],
-        "registry": {}
-      }
-    }
   }
 }

@@ -5,6 +5,7 @@ import tempfile
 
 import pytest
 
+import ps5_jb_helper.payloads as pm
 from ps5_jb_helper.payloads import PayloadError, PayloadManager
 
 
@@ -17,8 +18,12 @@ def _elf(name: str = "x.elf", size: int = 32) -> Path:
 
 
 @pytest.fixture
-def mgr():
+def mgr(monkeypatch):
+    # never let a test write the real config.json
+    monkeypatch.setattr(pm, "save_config", lambda cfg, path: None)
+    pm.CFG["payloads"]["autoload_elf"] = ""
     yield PayloadManager(Path(tempfile.mkdtemp()), log=None)
+    pm.CFG["payloads"]["autoload_elf"] = ""
 
 
 class TestTask25_RegisterUploaded:
@@ -101,14 +106,17 @@ class TestTask29_AutoloadSelection:
 
 class TestTask30_Verify:
     def test_matches(self, mgr):
-        (mgr.www / "test.elf").write_bytes(b"\x7fELF")
+        mgr.register_uploaded(_elf("test.elf"))
         assert mgr.verify("test.elf") is True
+
+    def test_unregistered_false(self, mgr):
+        (mgr.www / "test.elf").write_bytes(b"ELF")
+        assert mgr.verify("test.elf") is False
 
     def test_missing(self, mgr):
         assert mgr.verify("missing.elf") is False
 
     def test_replaced(self, mgr):
-        (mgr.www / "test.elf").write_bytes(b"\x7fELF")
-        mgr.verify("test.elf")
+        mgr.register_uploaded(_elf("test.elf"))
         (mgr.www / "test.elf").write_bytes(b"DIFFERENT")
         assert mgr.verify("test.elf") is False

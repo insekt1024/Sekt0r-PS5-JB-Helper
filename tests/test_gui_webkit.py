@@ -10,6 +10,7 @@ from PySide6.QtCore import QMimeData, QUrl, Qt
 from PySide6.QtWidgets import QApplication
 
 import ps5_jb_helper.gui.pyside6 as gui
+import ps5_jb_helper.payloads as pm
 from ps5_jb_helper.config import CFG, CONFIG_FILE, load_config
 
 
@@ -22,6 +23,7 @@ def qapp():
 @pytest.fixture
 def win(qapp, monkeypatch, tmp_path):
     monkeypatch.setattr(gui, "save_config", lambda cfg, path: None)
+    monkeypatch.setattr(pm, "save_config", lambda cfg, path: None)
     monkeypatch.setattr(gui, "WWW", tmp_path)
     prior = CFG["payloads"].get("autoload_elf")
     monkeypatch.setitem(CFG["payloads"], "autoload_elf", prior)
@@ -175,7 +177,7 @@ class TestTask36_FirmwareWarning:
 
 class TestTask37_I18nEN:
     KEYS = [
-        "payloads", "add_payload", "autoload", "auto_install", "console_idle",
+        "payloads", "add_payload", "remove_payload", "autoload", "auto_install", "console_idle",
         "console_hit", "served_version", "fw_unsupported", "upload_ok",
         "upload_fail", "payload_active", "firmware_info",
     ]
@@ -207,3 +209,40 @@ class TestLaneA_ConfigDisk:
         assert cfg["firmware"]["min_version"] == "3.00"
         assert "3.00" in cfg["firmware"]["supported"]
         assert cfg["upstream"]["host_asset_url"].endswith("webkit-autoloader-host_v0.8.4.py")
+
+class TestTask39_GUIRemove:
+    """GUI payload removal: button, selection guard, autoload cleanup."""
+
+    def test_remove_button_exists(self, win):
+        assert hasattr(win, "btn_remove_payload")
+        assert win.t("remove_payload") in win.btn_remove_payload.text()
+
+    def test_remove_deletes_uploaded_elf(self, win, tmp_path):
+        src = tmp_path / "victim.elf"
+        src.write_bytes(bytes([127]) + b'ELF' + bytes(32))
+        win.add_payload_file(str(src))
+        gone = gui.WWW / "victim.elf"
+        assert gone.is_file()
+        win.tbl_payloads.selectRow(0)
+        win.on_remove_payload()
+        assert not gone.exists()
+        assert win.tbl_payloads.rowCount() == 0
+
+    def test_remove_clears_persisted_autoload(self, win, tmp_path, monkeypatch):
+        src = tmp_path / "auto.elf"
+        src.write_bytes(bytes([127]) + b'ELF' + bytes(32))
+        win.add_payload_file(str(src))
+        win.cmb_autoload.setCurrentText("auto.elf")
+        assert gui.CFG["payloads"]["autoload_elf"] == "auto.elf"
+        win.tbl_payloads.selectRow(0)
+        win.on_remove_payload()
+        assert not gui.CFG["payloads"]["autoload_elf"]
+        assert win.cmb_autoload.currentText() == ""
+
+    def test_remove_no_selection_is_noop(self, win, tmp_path):
+        src = tmp_path / "keep.elf"
+        src.write_bytes(bytes([127]) + b'ELF' + bytes(32))
+        win.add_payload_file(str(src))
+        win.tbl_payloads.selectRow(-1)
+        win.on_remove_payload()
+        assert (gui.WWW / "keep.elf").is_file()

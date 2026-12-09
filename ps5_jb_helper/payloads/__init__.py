@@ -23,7 +23,7 @@ from typing import Iterable, List, MutableMapping, Optional
 
 import pooch
 
-from ps5_jb_helper.config import CFG
+from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
 from ps5_jb_helper.utils import format_bytes
 
 __all__ = [
@@ -48,6 +48,7 @@ logger = logging.getLogger("ps5_jb_helper.payloads")
 
 PAYLOAD_DIRNAME = "payloads"
 MANIFEST_NAME = "payload_lists.json"
+DIGEST_NAME = ".payload-digests.json"
 
 _INSTALLER_GLOB = "*-installer*.elf"
 
@@ -176,8 +177,23 @@ class PayloadManager:
         self.dest_dir = self.www / PAYLOAD_DIRNAME
         self._lists_path = self.www / MANIFEST_NAME
         self.log = log or logging.getLogger("ps5_jb_helper")
-        self._autoload: Optional[str] = None
-        self._known_hashes: MutableMapping[str, str] = {}
+        self._autoload: Optional[str] = CFG["payloads"].get("autoload_elf") or None
+        self._digests_path = self.www / DIGEST_NAME
+        self._known_hashes: MutableMapping[str, str] = self._load_digests()
+
+    # -- digests ------------------------------------------------------------ #
+    def _load_digests(self) -> MutableMapping[str, str]:
+        """SHA-256 map recorded at upload time (None-safe on a fresh www root)."""
+        try:
+            data = json.loads(self._digests_path.read_text(encoding="utf-8"))
+        except (ValueError, OSError):
+            return {}
+        return {k: v for k, v in data.items() if isinstance(v, str)}
+
+    def _save_digests(self) -> None:
+        tmp = self._digests_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(self._known_hashes, indent=2), encoding="utf-8")
+        tmp.replace(self._digests_path)
 
     # -- registry ----------------------------------------------------------- #
     def _registry(self) -> MutableMapping[str, dict]:
@@ -209,13 +225,16 @@ class PayloadManager:
         tmp.write_bytes(Path(src).read_bytes())
         tmp.replace(dest)
         self._known_hashes[clean] = sha256_of(dest) or ""
+        self._save_digests()
         self.log.info("Registered uploaded payload %r", clean)
         return clean
 
     # -- autoload attribute --------------------------------------------------- #
     def set_autoload(self, name: str) -> None:
-        self._autoload = sanitize_name(name) or name
-        CFG["payloads"]["autoload_elf"] = self._autoload
+        clean = sanitize_name(name) if name else ""
+        self._autoload = clean or None
+        CFG["payloads"]["autoload_elf"] = self._autoload or ""
+        save_config(CFG, CONFIG_FILE)
 
     def get_autoload(self) -> Optional[str]:
         return self._autoload
@@ -229,13 +248,11 @@ class PayloadManager:
 
     def verify(self, name: str) -> bool:
         """True when *name* still matches the digest recorded at install time."""
-        dst = self.www / name
-        current = sha256_of(dst)
-        if current is None:
+        expected = self._known_hashes.get(name)
+        if expected is None:
             return False
-        if name not in self._known_hashes:
-            self._known_hashes[name] = current
-        return current == self._known_hashes[name]
+        current = sha256_of(self.www / name)
+        return current is not None and current == expected
 
     # -- file manager -------------------------------------------------------- #
     def list_payloads(self) -> List[Payload]:
@@ -331,11 +348,19 @@ class PayloadManager:
 
     # -- remove ------------------------------------------------------------- --#
     def remove(self, name: str) -> bool:
-        p = self.dest_dir / name
-        if not p.is_file():
+        """Delete a payload from the payloads dir or the www root."""
+        clean = sanitize_name(name) or name
+        for p in (self.dest_dir / clean, self.www / clean):
+            if p.is_file():
+                p.unlink()
+                break
+        else:
             return False
-        p.unlink()
+        self._known_hashes.pop(clean, None)
+        self._save_digests()
         reg = self._registry()
-        reg.pop(name, None)
+        reg.pop(clean, None)
         self.save_lists(self.load_lists())
+        if self._autoload == clean:
+            self.set_autoload("")
         return True

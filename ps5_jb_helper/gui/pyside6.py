@@ -321,6 +321,9 @@ class AppWindow(QWidget):
         self.btn_add_payload = QPushButton(self.t("add_payload"))
         self.btn_add_payload.clicked.connect(self.on_add_payload)
         pay_head.addWidget(self.btn_add_payload)
+        self.btn_remove_payload = QPushButton(self.t("remove_payload"))
+        self.btn_remove_payload.clicked.connect(self.on_remove_payload)
+        pay_head.addWidget(self.btn_remove_payload)
         pay_layout.addLayout(pay_head)
         self.tbl_payloads = QTableWidget(0, 4)
         self.tbl_payloads.verticalHeader().setVisible(False)
@@ -422,6 +425,7 @@ class AppWindow(QWidget):
         self.btn_lang.setText(self.t("lang"))
         self.lbl_payloads.setText(self.t("payloads"))
         self.btn_add_payload.setText(self.t("add_payload"))
+        self.btn_remove_payload.setText(self.t("remove_payload"))
         self.lbl_autoload.setText(self.t("autoload"))
         self.chk_auto_install.setText(self.t("auto_install"))
         self.refresh_files_status()
@@ -774,6 +778,19 @@ class AppWindow(QWidget):
         event.accept()
         for p in elves:
             self.add_payload_file(p)
+
+    def on_remove_payload(self) -> None:
+        """Remove the selected payload (must be selected in the table)."""
+        row = self.tbl_payloads.currentRow()
+        if row < 0:
+            self.log(self.t("remove_payload_select_first"), level="warning")
+            return
+        name = self.tbl_payloads.item(row, 0).text()
+        if not PayloadManager(WWW, log=self.logger).remove(name):
+            self.log(self.t("remove_fail", name=name), level="error")
+            return
+        self.log(self.t("remove_ok", name=name))
+        self.refresh_payloads()
 
     def on_autoload_changed(self, name: str) -> None:
         if not name:
