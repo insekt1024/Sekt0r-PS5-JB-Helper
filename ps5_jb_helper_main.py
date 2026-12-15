@@ -13,6 +13,7 @@ For security research on a console you own. No piracy content included.
 """
 
 import ctypes
+import os
 import queue
 import sys
 import threading
@@ -36,11 +37,13 @@ from ps5_jb_helper import (
     download_all, run_self_test,
     I18n, create_i18n,
 )
+from ps5_jb_helper.config import active_console, save_config
+from ps5_jb_helper.usb import export_outputs, list_usb_drives
 
 # ─── Constants ────────────────────────────────────────────────────────────
 
 APP_NAME = "SEKT0R AUTO JAILBREAK TOOLKIT"
-APP_VER = "1.4.0"
+APP_VER = "2.0.0"
 
 
 def _get_base() -> Path:
@@ -53,7 +56,6 @@ def _get_base() -> Path:
 
 BASE = _get_base()
 CONFIG_FILE = BASE / "config.json"
-WWW = BASE / "www"
 ASSETS = BASE / "assets"
 MANIFEST = BASE / "manifest.json"
 LOG_FILE = BASE / "ps5_jb_helper.log"
@@ -61,6 +63,9 @@ I18N_DIR = BASE / "ps5_jb_helper" / "i18n"
 
 # Load configuration
 CFG = load_config(CONFIG_FILE)
+
+# Active console serve root (www for PS5, www-ps4 for PS4)
+WWW = BASE / active_console(CFG)["www_dir"]
 
 # Extracted config values for convenience
 EXPLOIT_REPO = CFG["upstream"]["exploit_repo"]
@@ -534,7 +539,6 @@ class App:
             self.log(self.t("elev_fail"), level="error")
 
     def on_static_ip(self) -> None:
-        import os
         alias = self.selected_alias()
         if not alias or alias in ("?", "adapter"):
             self.log(self.t("no_adapter"), level="warning")
@@ -544,7 +548,6 @@ class App:
         self.root.after(2500, self.refresh_interfaces)
 
     def on_dhcp(self) -> None:
-        import os
         alias = self.selected_alias()
         if not alias or alias in ("?", "adapter"):
             self.log(self.t("no_adapter"), level="warning")
@@ -554,7 +557,6 @@ class App:
         self.root.after(2500, self.refresh_interfaces)
 
     def on_firewall(self) -> None:
-        import os
         if os.name != "nt":
             self.log("Admin helpers are Windows-only.", level="warning")
             return
@@ -590,7 +592,7 @@ def _cli_self_test() -> int:
 
     if not (WWW / "index.html").is_file():
         download_all(WWW, log, config=CFG)
-    problems = verify_www(WWW, REQUIRED_FILES)
+    problems = verify_www(WWW, compute_required_files(CFG))
     if problems:
         for prob in problems:
             log(prob, "error")
@@ -624,9 +626,37 @@ def _cli_self_test() -> int:
 
 
 def main(argv=None) -> None:
+    global WWW
+    # Windows console defaults to cp1252; self-test details contain '→'.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
     argv = sys.argv[1:] if argv is None else argv
     if "--self-test" in argv:
         sys.exit(_cli_self_test())
+    if "--export-usb" in argv:
+        i = argv.index("--export-usb")
+        target = argv[i + 1] if i + 1 < len(argv) and not argv[i + 1].startswith("-") else ""
+        if not target:
+            drives = list_usb_drives()
+            if not drives:
+                print("No removable USB drive found.")
+                sys.exit(1)
+            target = str(drives[0])
+        written = export_outputs(Path(target), WWW,
+                                 include_logs=bool(CFG.get("usb", {}).get("include_logs")))
+        print(f"Exported {len(written)} file(s) to {target}")
+        sys.exit(0)
+    if "--console" in argv:
+        i = argv.index("--console")
+        if i + 1 < len(argv) and argv[i + 1] in ("ps4", "ps5"):
+            CFG.setdefault("console", {})["selected"] = argv[i + 1]
+            save_config(CFG, CONFIG_FILE)
+            WWW = BASE / active_console(CFG)["www_dir"]
+            print(f"Console set to {argv[i + 1]} (serve root: {WWW})")
+            return
     root = tk.Tk()
     App(root)
     root.mainloop()

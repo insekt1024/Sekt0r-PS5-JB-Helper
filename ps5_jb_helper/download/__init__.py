@@ -12,7 +12,7 @@ import random
 
 
 # User agent for downloads
-USER_AGENT = "ps5-jb-helper/1.1.0"
+USER_AGENT = "ps5-jb-helper/2.0.0"
 
 DEFAULT_TIMEOUT = 60
 DEFAULT_CHUNK_SIZE = 65536

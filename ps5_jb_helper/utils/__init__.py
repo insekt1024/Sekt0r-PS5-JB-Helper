@@ -75,7 +75,10 @@ def verify_www(www_root: Path, required_files: List[str]) -> List[str]:
 
 
 def compute_required_files(config: Dict[str, Any]) -> List[str]:
-    """Compute required files list from config (WebKit autoloader tree)."""
+    """Compute required files list from config (PS5 autoloader or PS4 host tree)."""
+    if config.get("console", {}).get("selected") == "ps4":
+        p4 = config.get("console", {}).get("ps4", {}) or {}
+        return ["index.html"] + [f"{d}/index.html" for d in p4.get("fw_dirs", [])]
     required = [
         "index.html",
         "app.js",

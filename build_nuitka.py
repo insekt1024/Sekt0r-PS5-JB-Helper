@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Nuitka build script for SEKT0R AUTO JAILBREAK TOOLKIT ().
+Nuitka build script for SEKT0R AUTO JAILBREAK TOOLKIT.
 Builds a single-file Windows executable.
 """
 import subprocess
@@ -17,8 +17,8 @@ def build():
         "--onefile",
         "--windows-console-mode=hide",
         "--product-name=SEKT0R AUTO JAILBREAK TOOLKIT",
-        "--product-version=1.4.0",
-        "--file-version=1.4.0",
+        "--product-version=2.0.0",
+        "--file-version=2.0.0",
         "--file-description=SEKT0R AUTO JAILBREAK TOOLKIT - Self-host WebKit autoloader",
         "--copyright=MIT License - Security Research Only",
         "--assume-yes-for-downloads",

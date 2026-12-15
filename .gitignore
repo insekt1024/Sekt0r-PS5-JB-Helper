@@ -25,3 +25,12 @@ assets/manuals.key
 # OS
 .DS_Store
 Thumbs.db
+*.bak-*
+config.json.tmp
+
+# Local scratch / tooling state
+.venv/
+.agent/
+nuitka-crash-report.xml
+live_out.txt
+selftest.log

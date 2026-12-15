@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QByteArray, QTimer, Qt
 from PySide6.QtGui import QClipboard, QFont, QIcon
 from PySide6.QtWidgets import (
     QApplication,
@@ -69,15 +69,17 @@ from ps5_jb_helper import (
     STATIC_MASK,
     PS5_IP,
     REQUIRED_FILES,
+    active_console,
 )
-from ps5_jb_helper.payloads import PayloadError, PayloadManager
+from ps5_jb_helper.payloads import PayloadError, PayloadManager, PS5_METHODS
+from ps5_jb_helper.usb import export_outputs, list_usb_drives
 from ps5_jb_helper.utils import format_bytes, read_manifest
 from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
 
 # ─── constants ─────────────────────────────────────────────────────────────
 
 APP_NAME = "Sekt0r Auto Jailbreak Tool"
-APP_VER = "1.4.0"
+APP_VER = "2.0.0"
 
 # Same base-dir resolution as the tkinter entry point.
 def _get_base() -> Path:
@@ -109,7 +111,7 @@ def fw_unsupported(fw, cfg):
     """True when a console-reported firmware is outside the supported range."""
     if not fw:
         return False
-    return fw not in cfg["firmware"]["supported"]
+    return fw not in active_console(cfg)["firmware"].get("supported", [])
 
 
 def served_version_text(cfg, manifest):
@@ -183,6 +185,7 @@ class AppWindow(QWidget):
         self.refresh_interfaces()
         self.refresh_files_status()
         self.refresh_payloads()
+        self.refresh_queue()
         self.refresh_console_status()
         self.logger.info(f"{APP_NAME} v{APP_VER} — {self.t('exit_hint')}")
 
@@ -196,6 +199,11 @@ class AppWindow(QWidget):
 
     # -- i18n / style ------------------------------------------------------ #
 
+    @property
+    def www(self) -> Path:
+        """Active console serve root (module-level so tests can patch it)."""
+        return WWW
+
     def t(self, key: str, **kw) -> str:
         s = self.i18n.t(key)
         return s.format(**kw) if kw else s
@@ -203,9 +211,27 @@ class AppWindow(QWidget):
     def _build_style(self) -> None:
         self.setStyleSheet(_theme_sheet(CFG["gui"].get("theme", "dark")))
 
+    def _restore_geometry(self) -> None:
+        """Restore saved window geometry (Qt base64 or tkinter "WxH+X+Y")."""
+        if not CFG["gui"].get("remember_window", True):
+            return
+        geo = CFG["gui"].get("window_geometry", "")
+        if not geo:
+            return
+        if self.restoreGeometry(QByteArray.fromBase64(geo.encode())):
+            return
+        try:  # tkinter wrote "860x760+12+34" into the same key
+            wh, xy = geo.split("+", 1)
+            w, h = (int(v) for v in wh.split("x"))
+            self.resize(w, h)
+            self.move(*(int(v) for v in xy.split("+")[:2]))
+        except ValueError:
+            pass
+
     # -- widgets ---------------------------------------------------------- #
 
     def _build(self) -> None:
+        self._restore_geometry()
         outer = QVBoxLayout(self)
         outer.setSpacing(4)
         outer.setContentsMargins(14, 4, 14, 4)
@@ -341,6 +367,79 @@ class AppWindow(QWidget):
         pay_layout.addLayout(al)
         outer.addWidget(pay)
 
+        # ── system: console / method / queue / USB ───────────────────────── #
+        sysf = QFrame()
+        sys_layout = QVBoxLayout(sysf)
+        sys_layout.setContentsMargins(10, 6, 10, 6)
+        sys_head = QHBoxLayout()
+        self.lbl_system = QLabel(self.t("system"))
+        sys_head.addWidget(self.lbl_system)
+        sys_head.addStretch()
+        self.btn_export_usb = QPushButton(self.t("export_usb"))
+        self.btn_export_usb.clicked.connect(self.on_export_usb)
+        sys_head.addWidget(self.btn_export_usb)
+        self.lbl_usb = QLabel("")
+        self.lbl_usb.setObjectName("DimLabel")
+        sys_layout.addLayout(sys_head)
+
+        row1 = QHBoxLayout()
+        self.lbl_console_sel = QLabel(self.t("console"))
+        row1.addWidget(self.lbl_console_sel)
+        self.cmb_console = QComboBox()
+        self.cmb_console.addItems(["ps5", "ps4"])
+        self.cmb_console.setCurrentText(active_console(CFG)["name"])
+        self.cmb_console.currentTextChanged.connect(self.on_console_changed)
+        row1.addWidget(self.cmb_console)
+        self.lbl_method = QLabel(self.t("method"))
+        row1.addWidget(self.lbl_method)
+        self.cmb_method = QComboBox()
+        self.cmb_method.addItems(list(PS5_METHODS))
+        self.cmb_method.setCurrentText(CFG["payloads"].get("method", "webkit_autoloader"))
+        self.cmb_method.currentTextChanged.connect(self.on_method_changed)
+        row1.addWidget(self.cmb_method)
+        row1.addStretch()
+        sys_layout.addLayout(row1)
+
+        self.tbl_queue = QTableWidget(0, 2)
+        self.tbl_queue.setHorizontalHeaderLabels([self.t("payload_name"), self.t("queue_enabled")])
+        self.tbl_queue.verticalHeader().setVisible(False)
+        sys_layout.addWidget(self.tbl_queue)
+
+        qrow = QHBoxLayout()
+        self.btn_q_up = QPushButton("↑")
+        self.btn_q_up.setFixedWidth(32)
+        self.btn_q_up.clicked.connect(lambda: self.queue_move(-1))
+        qrow.addWidget(self.btn_q_up)
+        self.btn_q_down = QPushButton("↓")
+        self.btn_q_down.setFixedWidth(32)
+        self.btn_q_down.clicked.connect(lambda: self.queue_move(1))
+        qrow.addWidget(self.btn_q_down)
+        self.btn_q_toggle = QPushButton(self.t("queue_toggle"))
+        self.btn_q_toggle.clicked.connect(self.queue_toggle)
+        qrow.addWidget(self.btn_q_toggle)
+        qrow.addStretch()
+        self.btn_queue_add = QPushButton(self.t("add_payload"))
+        self.btn_queue_add.clicked.connect(self.on_queue_add)
+        qrow.addWidget(self.btn_queue_add)
+        self.btn_queue_remove = QPushButton(self.t("remove_payload"))
+        self.btn_queue_remove.clicked.connect(self.on_queue_remove)
+        qrow.addWidget(self.btn_queue_remove)
+        sys_layout.addLayout(qrow)
+
+        usbrow = QHBoxLayout()
+        self.lbl_usb_drive = QLabel(self.t("usb_drive"))
+        usbrow.addWidget(self.lbl_usb_drive)
+        self.cmb_usb = QComboBox()
+        self.cmb_usb.currentTextChanged.connect(lambda: self.refresh_usb_status())
+        usbrow.addWidget(self.cmb_usb)
+        self.btn_usb_refresh = QPushButton(self.t("refresh"))
+        self.btn_usb_refresh.clicked.connect(self.refresh_usb_drives)
+        usbrow.addWidget(self.btn_usb_refresh)
+        usbrow.addStretch()
+        sys_layout.addLayout(usbrow)
+        outer.addWidget(sysf)
+        self.refresh_usb_drives()
+
         stat = QHBoxLayout()
         stat.setSpacing(16)
         self.lbl_files = QLabel("")
@@ -428,6 +527,17 @@ class AppWindow(QWidget):
         self.btn_remove_payload.setText(self.t("remove_payload"))
         self.lbl_autoload.setText(self.t("autoload"))
         self.chk_auto_install.setText(self.t("auto_install"))
+        self.lbl_system.setText(self.t("system"))
+        self.btn_export_usb.setText(self.t("export_usb"))
+        self.lbl_console_sel.setText(self.t("console"))
+        self.lbl_method.setText(self.t("method"))
+        self.btn_q_toggle.setText(self.t("queue_toggle"))
+        self.btn_queue_add.setText(self.t("add_payload"))
+        self.btn_queue_remove.setText(self.t("remove_payload"))
+        self.lbl_usb_drive.setText(self.t("usb_drive"))
+        self.btn_usb_refresh.setText(self.t("refresh"))
+        self.tbl_queue.setHorizontalHeaderLabels([self.t("payload_name"), self.t("queue_enabled")])
+        self.refresh_usb_status()
         self.refresh_files_status()
         self.refresh_server_status()
 
@@ -515,16 +625,16 @@ class AppWindow(QWidget):
         threading.Thread(target=work, daemon=True).start()
 
     def files_ready(self) -> bool:
-        return (WWW / "index.html").is_file() and not verify_www(WWW, REQUIRED_FILES)
+        return (self.www / "index.html").is_file() and not verify_www(self.www, REQUIRED_FILES)
 
     def refresh_files_status(self) -> None:
-        ok = (WWW / "index.html").is_file()
+        ok = (self.www / "index.html").is_file()
         txt = self.t("ready") if ok else self.t("not_ready")
         extra = ""
-        if MANIFEST.is_file():
+        if self.manifest_path().is_file():
             try:
                 import json
-                extra = " · " + json.loads(MANIFEST.read_text(encoding="utf-8")).get("downloaded_at", "")
+                extra = " · " + json.loads(self.manifest_path().read_text(encoding="utf-8")).get("downloaded_at", "")
             except Exception:
                 pass
         color = CFG["gui"]["colors"]["success"] if ok else CFG["gui"]["colors"]["warning"]
@@ -564,7 +674,7 @@ class AppWindow(QWidget):
                 def prog(done: int, total: int) -> None:
                     self.q.put(("progress", done, total))
 
-                download_all(WWW, self.log, progress=prog, config=CFG)
+                download_all(self.www, self.log, progress=prog, config=CFG)
                 self.q.put(("progress_stop",))
                 self.log(self.t("dl_ok"))
                 self.q.put(("files_ok",))
@@ -579,14 +689,14 @@ class AppWindow(QWidget):
     def on_start(self) -> None:
         if self.busy or self.servers:
             return
-        if not (WWW / "index.html").is_file():
+        if not (self.www / "index.html").is_file():
             self.log(self.t("need_files"), level="warning")
             return
         ip = self.selected_ip()
         if not ip:
             self.log(self.t("no_adapter"), level="warning")
             return
-        problems = verify_www(WWW, REQUIRED_FILES)
+        problems = verify_www(self.www, compute_required_files(CFG))
         if problems:
             self.log("Integrity problems: " + "; ".join(problems) + " — re-download.", level="error")
             return
@@ -602,10 +712,10 @@ class AppWindow(QWidget):
         try:
             dns = DNSServer(ip, DNS_PORT, GUIDE_DOMAINS, BLOCK_DOMAINS, UPSTREAM_DNS, rate_limit=dns_rate_limit)
             made.append(dns)
-            http = WebServer(ip, HTTP_PORT, WWW, self.log, rate_limit=http_rate_limit)
+            http = WebServer(ip, HTTP_PORT, self.www, self.log, rate_limit=http_rate_limit)
             made.append(http)
             crt_path, key_path = get_cert_paths(ASSETS)
-            https = WebServer(ip, HTTPS_PORT, WWW, self.log, use_tls=True, cert_path=crt_path, key_path=key_path, rate_limit=https_rate_limit)
+            https = WebServer(ip, HTTPS_PORT, self.www, self.log, use_tls=True, cert_path=crt_path, key_path=key_path, rate_limit=https_rate_limit)
             made.append(https)
         except OSError as e:
             for s in made:
@@ -635,7 +745,7 @@ class AppWindow(QWidget):
             try:
                 from ps5_jb_helper.orchestrator import download_payloads_parallel
                 installed = download_payloads_parallel(
-                    WWW,
+                    self.www,
                     CFG,
                     lambda msg, level="info": self.q.put(("log", f"[{time.strftime('%H:%M:%S')}] {msg}")),
                     progress=lambda kind, done, total: self.q.put(("progress", done, total)),
@@ -724,18 +834,22 @@ class AppWindow(QWidget):
 
     def refresh_payloads(self) -> None:
         """List payloads served at the www root with size, hash and autoload state."""
-        names = sorted(p.name for p in WWW.glob("*.elf") if p.is_file())
+        names = sorted(p.name for p in self.www.glob("*.elf") if p.is_file())
         cur = self.cmb_autoload.currentText()
-        self.cmb_autoload.blockSignals(True)
-        self.cmb_autoload.clear()
-        self.cmb_autoload.addItems(names)
         want = CFG["payloads"].get("autoload_elf")
         pick = want if want in names else (cur if cur in names else "")
-        self.cmb_autoload.blockSignals(False)
-        if pick:
-            self.cmb_autoload.setCurrentText(pick)
-        else:
-            self.cmb_autoload.setCurrentIndex(-1)
+        # Signals stay blocked across the whole rebuild: re-enabling before
+        # setCurrentText re-fires on_autoload_changed -> refresh_payloads loop.
+        was_blocked = self.cmb_autoload.blockSignals(True)
+        try:
+            self.cmb_autoload.clear()
+            self.cmb_autoload.addItems(names)
+            if pick:
+                self.cmb_autoload.setCurrentText(pick)
+            else:
+                self.cmb_autoload.setCurrentIndex(-1)
+        finally:
+            self.cmb_autoload.blockSignals(was_blocked)
         self.tbl_payloads.setHorizontalHeaderLabels([
             self.t("payload_name"), self.t("payload_size"),
             self.t("payload_hash"), self.t("payload_active"),
@@ -743,7 +857,7 @@ class AppWindow(QWidget):
         self.tbl_payloads.setRowCount(len(names))
         active = self.cmb_autoload.currentText()
         for r, name in enumerate(names):
-            data = (WWW / name).read_bytes()
+            data = (self.www / name).read_bytes()
             self.tbl_payloads.setItem(r, 0, QTableWidgetItem(name))
             self.tbl_payloads.setItem(r, 1, QTableWidgetItem(format_bytes(len(data))))
             self.tbl_payloads.setItem(r, 2, QTableWidgetItem(hashlib.sha256(data).hexdigest()[:12]))
@@ -761,7 +875,7 @@ class AppWindow(QWidget):
             name = Path(path).name
             if not name.lower().endswith(".elf"):
                 raise PayloadError(f'"{name}" is not a .elf payload')
-            PayloadManager(WWW, log=self.logger).register_uploaded(path)
+            PayloadManager(self.www, log=self.logger).register_uploaded(path)
         except (PayloadError, OSError) as e:
             self.log(self.t("upload_fail", err=e), level="error")
             return
@@ -786,7 +900,7 @@ class AppWindow(QWidget):
             self.log(self.t("remove_payload_select_first"), level="warning")
             return
         name = self.tbl_payloads.item(row, 0).text()
-        if not PayloadManager(WWW, log=self.logger).remove(name):
+        if not PayloadManager(self.www, log=self.logger).remove(name):
             self.log(self.t("remove_fail", name=name), level="error")
             return
         self.log(self.t("remove_ok", name=name))
@@ -795,17 +909,126 @@ class AppWindow(QWidget):
     def on_autoload_changed(self, name: str) -> None:
         if not name:
             return
-        PayloadManager(WWW, log=self.logger).set_autoload(name)
+        PayloadManager(self.www, log=self.logger).set_autoload(name)
         self.refresh_payloads()
 
     def on_auto_install_toggled(self, checked: bool) -> None:
         CFG["payloads"]["auto_install"] = checked
         save_config(CFG, CONFIG_FILE)
 
+    # -- system: console / method / queue / USB ---------------------------- #
+
+    def manifest_path(self) -> Path:
+        return BASE / ("manifest-ps4.json" if self.cmb_console.currentText() == "ps4" else "manifest.json")
+
+    def on_console_changed(self, name: str) -> None:
+        if name not in ("ps5", "ps4"):
+            return
+        CFG.setdefault("console", {})["selected"] = name
+        save_config(CFG, CONFIG_FILE)
+        global WWW
+        WWW = BASE / active_console(CFG)["www_dir"]
+        self.log(f"Console switched to {name.upper()} — serving {WWW}")
+        self.refresh_files_status()
+        self.refresh_version()
+        self.refresh_payloads()
+        self.refresh_queue()
+
+    def on_method_changed(self, method: str) -> None:
+        CFG["payloads"]["method"] = method
+        save_config(CFG, CONFIG_FILE)
+        self.log(f"PS5 system method: {method}")
+
+    def refresh_queue(self) -> None:
+        mgr = PayloadManager(self.www, log=self.logger)
+        entries = mgr.queue_load()
+        self.tbl_queue.setRowCount(len(entries))
+        for r, e in enumerate(entries):
+            f = self.www / e["name"]
+            size = f.stat().st_size if f.is_file() else 0
+            self.tbl_queue.setItem(r, 0, QTableWidgetItem(e["name"]))
+            self.tbl_queue.setItem(r, 1, QTableWidgetItem("✓" if e.get("enabled") else "—"))
+        self.tbl_queue.resizeColumnsToContents()
+
+    def _queue_sel(self) -> str:
+        row = self.tbl_queue.currentRow()
+        return self.tbl_queue.item(row, 0).text() if 0 <= row < self.tbl_queue.rowCount() else ""
+
+    def queue_move(self, delta: int) -> None:
+        name = self._queue_sel()
+        if not name:
+            return
+        PayloadManager(self.www, log=self.logger).queue_move(name, delta)
+        self.refresh_queue()
+        row = next((i for i in range(self.tbl_queue.rowCount())
+                    if self.tbl_queue.item(i, 0).text() == name), -1)
+        if row >= 0:
+            self.tbl_queue.setCurrentCell(row, 0)
+
+    def queue_toggle(self) -> None:
+        name = self._queue_sel()
+        if not name:
+            return
+        mgr = PayloadManager(self.www, log=self.logger)
+        entries = mgr.queue_load()
+        cur = next((e.get("enabled") for e in entries if e["name"] == name), False)
+        mgr.queue_set_enabled(name, not cur)
+        self.refresh_queue()
+        self.refresh_payloads()
+
+    def on_queue_add(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, self.t("add_payload"), "", "Payloads (*.elf)")
+        if path:
+            self.add_payload_file(path)
+
+    def on_queue_remove(self) -> None:
+        name = self._queue_sel() or self._payload_sel()
+        if not name:
+            self.log(self.t("remove_payload_select_first"), level="warning")
+            return
+        if not PayloadManager(self.www, log=self.logger).remove(name):
+            self.log(self.t("remove_fail", name=name), level="error")
+            return
+        self.log(self.t("remove_ok", name=name))
+        self.refresh_payloads()
+        self.refresh_queue()
+
+    def _payload_sel(self) -> str:
+        row = self.tbl_payloads.currentRow()
+        return self.tbl_payloads.item(row, 0).text() if 0 <= row < self.tbl_payloads.rowCount() else ""
+
+    def on_export_usb(self) -> None:
+        root = self.cmb_usb.currentText()
+        if not root:
+            self.log(self.t("usb_none"), level="warning")
+            return
+        include_logs = bool(CFG.get("usb", {}).get("include_logs", False))
+        try:
+            written = export_outputs(Path(root), self.www, include_logs=include_logs)
+        except OSError as e:
+            self.log(self.t("usb_export_fail", err=e), level="error")
+            return
+        self.log(self.t("usb_export_ok", count=len(written), path=str(written[0].parent) if written else ""))
+        self.refresh_usb_status()
+
+    def refresh_usb_drives(self) -> None:
+        cur = self.cmb_usb.currentText()
+        self.cmb_usb.blockSignals(True)
+        self.cmb_usb.clear()
+        self.cmb_usb.addItems([str(d) for d in list_usb_drives()])
+        if cur in [self.cmb_usb.itemText(i) for i in range(self.cmb_usb.count())]:
+            self.cmb_usb.setCurrentText(cur)
+        self.cmb_usb.blockSignals(False)
+        self.refresh_usb_status()
+
+    def refresh_usb_status(self) -> None:
+        n = self.cmb_usb.count()
+        self.lbl_usb.setText(self.t("usb_found", count=n) if n else self.t("usb_none"))
+
     # -- console status (TASK-33/35/36) ------------------------------------ #
 
     def refresh_version(self) -> None:
-        self.lbl_version.setText(self.t("served_version", text=served_version_text(CFG, read_manifest(MANIFEST))))
+        self.lbl_version.setText(self.t("served_version", text=served_version_text(CFG, read_manifest(self.manifest_path()))))
 
     def refresh_console_status(self, record=None) -> None:
         if record is None:

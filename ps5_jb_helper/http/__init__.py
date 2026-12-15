@@ -11,12 +11,16 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Callable, Optional, Tuple, Dict
 
-from ps5_jb_helper.config import DEFAULT_CONFIG
+from ps5_jb_helper.config import DEFAULT_CONFIG, CFG
 
 # Path of a firmware-specific offsets chunk, e.g. /offsets/13.60.js
 OFFSETS_RE = re.compile(r"^/offsets/(\d+\.\d+)\.js$", re.IGNORECASE)
 # PS5 native User-Agent, e.g. "Mozilla/5.0 (PlayStation 5/13.60)"
 PS5_UA_RE = re.compile(r"PlayStation[/ ]5/(\d+\.\d+)", re.IGNORECASE)
+# PS4 native User-Agent, e.g. "Mozilla/5.0 (PlayStation 4 9.00)"
+PS4_UA_RE = re.compile(r"PlayStation[/ ]4[/ ]?(\d+\.\d+)", re.IGNORECASE)
+# PS4 host route, e.g. /900/index.html
+PS4_ROUTE_RE = re.compile(r"^/(\d{3,4})/(?:index|cache5?)\.html$", re.IGNORECASE)
 
 
 # MIME type mapping
@@ -26,6 +30,7 @@ MIME_TYPES = {
     ".css": "text/css",
     ".html": "text/html; charset=utf-8",
     ".json": "application/json",
+    ".txt": "text/plain; charset=utf-8",
     ".elf": "application/octet-stream",
     ".bin": "application/octet-stream",
     ".png": "image/png",
@@ -93,21 +98,31 @@ def exploit_for_firmware(fw: str) -> str:
 
 
 def classify_console_request(path: str, headers: Dict[str, str]) -> Optional[Dict[str, str]]:
-    """Detect a PS5 console asking for its firmware offsets chunk.
+    """Detect a console fetching its exploit assets (PS5 offsets chunk, PS4 route page).
 
-    Returns ``{"fw_version", "exploit", "path"}`` for a console request
-    (PS5 User-Agent or an ``offsets/<fw>.js`` fetch), else ``None``.
-    A desktop browser merely requesting an offsets file is ignored.
+    Returns ``{"fw_version", "exploit", "method", "path", "console"}`` for a
+    console request, else ``None``. A desktop browser merely requesting an
+    offsets file is ignored.
     """
     ua = (headers or {}).get("User-Agent", "") or ""
+    url_path = urllib.parse.urlsplit(path).path
+    method = CFG.get("payloads", {}).get("method", "webkit_autoloader")
+
+    p4_ua = PS4_UA_RE.search(ua)
+    p4_route = PS4_ROUTE_RE.match(url_path)
+    if p4_ua and p4_route and p4_route.group(1) == p4_ua.group(1).replace(".", ""):
+        return {"fw_version": p4_route.group(1), "exploit": "webkit", "method": "goldhen",
+                "path": path, "console": "ps4"}
+
     ua_fw = PS5_UA_RE.search(ua)
-    path_fw = OFFSETS_RE.search(urllib.parse.urlsplit(path).path)
+    path_fw = OFFSETS_RE.search(url_path)
     if not path_fw:
         return None
     if ua_fw and path_fw.group(1) != ua_fw.group(1):
         return None
     fw = path_fw.group(1)
-    return {"fw_version": fw, "exploit": exploit_for_firmware(fw), "path": path}
+    return {"fw_version": fw, "exploit": exploit_for_firmware(fw), "method": method,
+            "path": path, "console": "ps5"}
 
 
 def map_path(url_path: str, www_root: Path) -> Tuple[Optional[Path], str]:
@@ -157,7 +172,7 @@ class ExploitHandler(SimpleHTTPRequestHandler):
     """HTTP request handler for exploit hosting."""
 
     protocol_version = "HTTP/1.1"
-    server_version = "PS5JBHelper/1.4.0"
+    server_version = "PS5JBHelper/2.0.0"
 
     def send_head(self) -> Optional[io.BytesIO]:
         # Check rate limit
@@ -222,9 +237,12 @@ class WebServer(ThreadingHTTPServer):
         with self._console_lock:
             self._last_console = record
         if self.log_func:
+            console = record.get("console", "ps5").upper()
             exploit = record.get("exploit", "?")
+            method = record.get("method", "?")
             self.log_func(
-                f"PS5 connected — FW {record.get('fw_version')} ({exploit})",
+                f"{console} connected — FW {record.get('fw_version')} "
+                f"({exploit} / {method})",
                 level="info",
             )
 

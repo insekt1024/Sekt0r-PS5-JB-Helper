@@ -79,5 +79,17 @@
   "steps_ps4": "1. Connect a LAN cable between this PC and the PS4 (or plug both into the same router).\n2. PS4: Settings → Network → Set Up Internet Connection → Use Wi-Fi or LAN Cable → Custom.\n   • Direct cable: first press “Set static IP” here, then on the PS4 set IP {ps5_ip},\n     subnet {static_mask}, gateway {static_ip} (MTU: automatic · DNS: manual).\n   • Same router: leave IP settings on Automatic.\n3. “Test Internet Connection” will not finish — that is normal; instead open Settings →\n   “User's Guide / Manuals” page and wait a few seconds.\n4. Accept the certificate warning; the PSPulse page appears.\n5. Choose the exploit matching your firmware (e.g. “Launch Stable Exploit 13.xx”) and wait for the success screen.\n6. After success, load GoldHEN / PS4debug payloads from the PAYLOADS page.",
   "started_ps4": "Servers running. Set the PS4 DNS to {ip}, then open the User's Guide page.",
   "fw_info_ps4": "Firmware 5.05–13.52 supported. Your PS4 must be on a supported version.",
-  "test_pass_ps4": "Self-test PASSED — PC side is ready. Now configure the PS4."
+  "test_pass_ps4": "Self-test PASSED — PC side is ready. Now configure the PS4.",
+  "system": "System",
+  "console": "Console",
+  "method": "Method",
+  "queue_enabled": "Queued",
+  "queue_toggle": "Enable/Disable",
+  "usb_drive": "USB drive",
+  "usb_none": "No removable USB drive found.",
+  "usb_found": "{count} removable drive(s).",
+  "export_usb": "Export to USB",
+  "usb_export_ok": "Exported {count} file(s) to {path}",
+  "usb_export_fail": "USB export failed: {err}",
+  "console_switched": "Console switched to {name} — serve tree {www}"
 }

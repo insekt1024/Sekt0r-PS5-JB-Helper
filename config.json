@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "SEKT0R AUTO JAILBREAK TOOLKIT",
-    "version": "1.4.0",
+    "version": "2.0.0",
     "author": "Security Research",
     "license": "MIT"
   },
@@ -52,8 +52,9 @@
   },
   "payloads": {
     "max_upload_mb": 64,
-    "autoload_elf": null,
+    "autoload_elf": "webkit-autoloader-installer_v0.8.4.elf",
     "auto_install": true,
+    "method": "webkit_autoloader",
     "required": [
       "ftpsrv-ps5.elf"
     ],
@@ -74,10 +75,19 @@
   "console": {
     "selected": "ps5",
     "ps4": {
-      "host_repo": "EEJTek/PS4-Offine-Host",
+      "host_repo": "JTekLtd/PS4-Offine-Host",
       "host_ref": "845ede068fb16236f2935a1f78897b1b2e450272",
+      "host_zip_url": "https://codeload.github.com/JTekLtd/PS4-Offine-Host/zip/845ede068fb16236f2935a1f78897b1b2e450272",
       "host_sha256": "3f0c93284d4915c5aeaa5ac661869da12b1c57efb387958bb6b9a5200a6b72c7",
       "www_dir": "www-ps4",
+      "fw_dirs": [
+        "505",
+        "672",
+        "700",
+        "900",
+        "1300",
+        "1352"
+      ],
       "firmware": {
         "min_version": "5.05",
         "max_version": "13.52",
@@ -142,6 +152,10 @@
         "registry": {}
       }
     }
+  },
+  "usb": {
+    "subdir": "SEKT0R-OUTPUT",
+    "include_logs": false
   },
   "firmware": {
     "min_version": "3.00",

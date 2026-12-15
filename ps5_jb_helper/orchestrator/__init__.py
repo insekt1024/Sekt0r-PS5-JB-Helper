@@ -5,13 +5,15 @@ import shutil
 import runpy
 import sys
 import logging
+import zipfile
+import json
 from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
-from ps5_jb_helper.config import load_config, DEFAULT_CONFIG
+from ps5_jb_helper.config import load_config, DEFAULT_CONFIG, active_console
 from ps5_jb_helper.download import download_file, download_files_parallel, DownloadError
 from ps5_jb_helper.cert import ensure_cert, get_cert_paths
-from ps5_jb_helper.payloads import PayloadManager
+from ps5_jb_helper.payloads import PayloadManager, resolve_method_payload, QUEUE_NAME
 from ps5_jb_helper.utils import (
     verify_www, compute_required_files, create_manifest, ProgressTracker
 )
@@ -99,7 +101,7 @@ def apply_autoload_overlay(root: Path, chosen: str) -> None:
     index_path.write_text(text, encoding="utf-8")
 
     target = root / chosen
-    if not target.is_file():
+    if not target.is_file() and "/" not in chosen:
         installer = next(root.glob("*-installer*.elf"), None)
         if installer is None:
             raise DownloadError(f"autoload payload '{chosen}' not found in serve tree")
@@ -108,10 +110,13 @@ def apply_autoload_overlay(root: Path, chosen: str) -> None:
 
 
 def _pick_autoload(root: Path, config: dict) -> str:
-    """Chosen payload filename: explicit config beats the staged installer."""
+    """Chosen payload filename: queue > explicit config > method > staged installer."""
     chosen = (config.get("payloads", {}).get("autoload_elf") or "").strip()
     if chosen:
         return chosen
+    method_payload = resolve_method_payload(root, config.get("payloads", {}).get("method", "webkit_autoloader"))
+    if method_payload:
+        return method_payload
     installer = next(root.glob("*-installer*.elf"), None)
     return installer.name if installer else "webkit-autoloader-installer.elf"
 
@@ -134,6 +139,98 @@ def _apply_selfhost_shims(staging: Path, log_func: Callable[[str, str], None]) -
             log_func(f"  + {rel} (self-host shim)")
 
 
+def download_ps4_tree(
+    www_root: Path,
+    config: dict,
+    log_func: Callable[[str, str], None],
+    progress: Optional[Callable[[int, int], None]] = None,
+) -> bool:
+    """Stage the PS4 WebKit host tree (PSPulse user-guide routes + GoldHEN payloads).
+
+    Downloads the pinned repo zip (SHA-256 verified), extracts it, keeps the
+    firmware route folders listed in ``console.ps4.fw_dirs``, and writes the
+    payload-queue txt files. Old www-ps4 survives any failure.
+    """
+    console = active_console(config)
+    up = console["upstream"]
+    www_root = Path(www_root)
+    staging = www_root.with_name("www-ps4_new")
+    if staging.exists():
+        shutil.rmtree(staging)
+    staging.mkdir(parents=True)
+
+    try:
+        log_func(f"Downloading PS4 host {up.get('host_repo')}@{up.get('host_ref')} …")
+        url = up.get("host_url")
+        if not url:
+            raise DownloadError("console.ps4 host_zip_url is not configured")
+        zip_path = staging / "ps4-host.zip"
+        download_file(url, zip_path, sha256=up.get("host_sha256"), progress=progress)
+        digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+        if up.get("host_sha256") and digest != up["host_sha256"].lower():
+            raise DownloadError(f"SHA-256 mismatch for {url}")
+        log_func("  + ps4-host.zip (SHA-256 verified)")
+
+        with zipfile.ZipFile(zip_path) as zf:
+            names = zf.namelist()
+            root_dir = (names[0].split("/")[0] + "/") if "/" in names[0] else ""
+            for name in names:
+                rel = name[len(root_dir):] if name.startswith(root_dir) else name
+                if not rel or rel.endswith("/"):
+                    continue
+                dest = staging / rel
+                if not str(dest.resolve()).startswith(str(staging.resolve())):
+                    raise DownloadError(f"zip entry escapes staging: {rel}")
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                dest.write_bytes(zf.read(name))
+
+        # Keep the firmware routes + page assets; drop repo-only files.
+        keep_prefixes = tuple(f"{d}/" for d in console.get("fw_dirs", []))
+        for p in staging.iterdir():
+            if p.is_dir() and not (p.name + "/").startswith(keep_prefixes) and p.name not in ("assets", "css"):
+                shutil.rmtree(p)
+            elif p.is_file() and p.name not in ("index.html", "ps.png"):
+                p.unlink()
+
+        problems = []
+        if not (staging / "index.html").is_file():
+            problems.append("missing index.html")
+        present = [d for d in console.get("fw_dirs", []) if (staging / d / "index.html").is_file()]
+        missing = [d for d in console.get("fw_dirs", []) if d not in present]
+        if missing:
+            log_func("PS4 host tree missing FW routes: " + ", ".join(missing))
+        if not present:
+            problems.append("no firmware route folders (e.g. 900/index.html)")
+        if not any(staging.glob("**/goldhen*.bin")):
+            problems.append("no GoldHEN payload (goldhen*.bin) in host tree")
+        if problems:
+            raise DownloadError("PS4 staged tree invalid:\n  " + "\n  ".join(problems))
+
+        # Queue txt files describe what the toolkit would autoload on PS4 too.
+        mgr = PayloadManager(staging, log=logging.getLogger("ps5_jb_helper.payloads"))
+        queue_file = staging / QUEUE_NAME
+        if queue_file.is_file():
+            entries = mgr.queue_load()
+        else:
+            entries = [
+                {"name": f"{d}/goldhen.bin", "enabled": True}
+                for d in console.get("fw_dirs", [])
+                if (staging / d / "goldhen.bin").is_file()
+            ]
+            queue_file.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+        mgr.queue_write_txt(entries)
+        log_func("PS4 host tree ready (WebKit routes + GoldHEN).")
+    except Exception:
+        shutil.rmtree(staging, ignore_errors=True)
+        raise
+
+    if www_root.exists():
+        shutil.rmtree(www_root)
+    staging.replace(www_root)
+    create_manifest(www_root, www_root.parent / "manifest-ps4.json", config, "", "")
+    return True
+
+
 def download_all(
     www_root: Path,
     log_func: Callable[[str, str], None],
@@ -144,11 +241,19 @@ def download_all(
     Fetch pinned host asset, extract the serve tree, apply the self-host
     shims/autoload overlay and the FTP payload, verify, then swap into place.
     Old www survives any failure.
+
+    ``www_root`` is the console's serve root resolved via
+    ``active_console(config)["www_dir"]`` relative to its parent directory
+    (``www`` for PS5, ``www-ps4`` for PS4).
     """
     if config is None:
         config = load_config(www_root.parent / "config.json")
 
-    www_root = Path(www_root)
+    console = active_console(config)
+    www_root = Path(www_root).parent / console["www_dir"]
+    if console["name"] == "ps4":
+        return download_ps4_tree(www_root, config, log_func, progress)
+
     staging = www_root.with_name("www_new")
 
     # Clean up any previous staging
@@ -170,25 +275,21 @@ def download_all(
 
         log_func("Applying self-host shims (base href, force-ready, deep paths) …")
         _apply_selfhost_shims(staging, log_func)
+
+        # FTP payload first: the ftpsrv method boots payloads/ftpsrv-ps5.elf
+        log_func("Downloading FTP payload (ftpsrv v0.21.1) …")
+        ftpsrv_path = staging / "payloads" / "ftpsrv-ps5.elf"
+        if not ftpsrv_path.exists():
+            download_file(
+                up["ftpsrv_url"], ftpsrv_path, sha256=up["ftpsrv_sha256"], progress=progress,
+            )
+        log_func("  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
+
         apply_autoload_overlay(staging, _pick_autoload(staging, config))
 
         problems = validate_staged_tree(staging)
         if problems:
             raise DownloadError("Staged tree invalid:\n  " + "\n  ".join(problems))
-
-        # Download FTP payload
-        log_func("Downloading FTP payload (ftpsrv v0.21.1) …")
-        ftpsrv_url = up["ftpsrv_url"]
-        ftpsrv_sha256 = up["ftpsrv_sha256"]
-        ftpsrv_path = staging / "payloads" / "ftpsrv-ps5.elf"
-        if not ftpsrv_path.exists():
-            download_file(
-                ftpsrv_url,
-                ftpsrv_path,
-                sha256=ftpsrv_sha256,
-                progress=progress,
-            )
-        log_func("  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
 
         # Verify integrity
         required_files = compute_required_files(config)
@@ -206,9 +307,14 @@ def download_all(
             shutil.rmtree(www_root)
         staging.replace(www_root)
 
+        # Queue + autoload.txt / payloads.txt generation for the staged tree
+        queue_mgr = PayloadManager(www_root, log=logging.getLogger("ps5_jb_helper.payloads"))
+        queue_mgr.queue_sync_autoload()
+        queue_mgr.queue_write_txt()
+
         # Create manifest
         create_manifest(
-            www_root, www_root.parent / "manifest.json", config, installer_sha256, ftpsrv_sha256
+            www_root, www_root.parent / "manifest.json", config, installer_sha256, up["ftpsrv_sha256"]
         )
 
         log_func("Files ready. Integrity checks passed.")
@@ -260,11 +366,8 @@ def download_payloads_parallel(
                 installed[name] = str(paths[0])
         except Exception as exc:  # noqa: BLE001
             log_func(f"Failed to download {name}: {exc}")
+
+    for name in installed:
+        mgr.queue_add(name)
+    mgr.queue_write_txt()
     return installed
-
-
-def check_updates(config: dict) -> Dict[str, bool]:
-    """Check for updates to upstream sources. Returns dict of {source: has_update}."""
-    # This would require GitHub API calls to check latest commits/releases
-    # For now, return empty - can be implemented later
-    return {}

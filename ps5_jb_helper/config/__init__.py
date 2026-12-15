@@ -77,9 +77,17 @@ CONFIG_SCHEMA = {
                                                 "max_upload_mb": {"type": "integer", "minimum": 1},
                                                 "autoload_elf": {"type": ["string", "null"]},
                         "auto_install": {"type": "boolean"},
-                                                "registry": {"type": "object"}
+                                                "registry": {"type": "object"},
+                                                "method": {"type": "string", "enum": ["webkit_autoloader", "elfldr", "ftpsrv"]}
                                             },
                     "required": ["required", "optional"]
+                },
+                "usb": {
+                    "type": "object",
+                    "properties": {
+                        "subdir": {"type": "string", "minLength": 1},
+                        "include_logs": {"type": "boolean"}
+                    }
                 },
                 "console": {
                     "type": "object",
@@ -147,7 +155,7 @@ CONFIG_SCHEMA = {
 
 
 DEFAULT_CONFIG = {
-    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "1.4.0", "author": "Security Research", "license": "MIT"},
+    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.0.0", "author": "Security Research", "license": "MIT"},
     "upstream": {
         "host_repo": "itsPLK/ps5-webkit-autoloader",
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
@@ -188,6 +196,7 @@ DEFAULT_CONFIG = {
         "max_upload_mb": 64,
         "autoload_elf": None,  # null = auto-pick installer .elf from www root
         "auto_install": True,  # GUI auto-install toggle default (Lane E)
+        "method": "webkit_autoloader",  # PS5 jailbreak system method (payloads/__init__.py PS5_METHODS)
         "required": ["ftpsrv-ps5.elf"],
         "optional": [
             "elfldr-ps5-1360.elf",
@@ -208,10 +217,14 @@ DEFAULT_CONFIG = {
             "console": {
                 "selected": "ps5",
                 "ps4": {
-                    "host_repo": "EEJTek/PS4-Offine-Host",
+                    # JTekLtd/PS4-Offine-Host (EEJTek renamed) — PSPulse PS4 user-guide
+                    # host: WebKit entry routes per firmware + GoldHEN payload set.
+                    "host_repo": "JTekLtd/PS4-Offine-Host",
                     "host_ref": "845ede068fb16236f2935a1f78897b1b2e450272",
+                    "host_zip_url": "https://codeload.github.com/JTekLtd/PS4-Offine-Host/zip/845ede068fb16236f2935a1f78897b1b2e450272",
                     "host_sha256": "3f0c93284d4915c5aeaa5ac661869da12b1c57efb387958bb6b9a5200a6b72c7",
                     "www_dir": "www-ps4",
+                    "fw_dirs": ["505", "672", "700", "900", "1300", "1352"],
                     "firmware": {
                         "min_version": "5.05",
                         "max_version": "13.52",
@@ -234,6 +247,10 @@ DEFAULT_CONFIG = {
                     "payloads": {"required": [], "optional": [], "registry": {}},
                 },
             },
+    "usb": {
+        "subdir": "SEKT0R-OUTPUT",  # dedicated folder on the USB stick; never overwritten
+        "include_logs": False,
+    },
     "firmware": {
         "min_version": "3.00",
         "max_version": "13.60",
@@ -306,11 +323,12 @@ def active_console(cfg: Dict[str, Any]) -> Dict[str, Any]:
         return {
             "name": "ps5",
             "label": "PS5",
-            "upstream": cfg["upstream"],
-            "payloads": cfg["payloads"],
-            "firmware": cfg["firmware"],
-            "block_domains": cfg["network"]["block_domains"],
+            "upstream": cfg.get("upstream", {}),
+            "payloads": cfg.get("payloads", {}),
+            "firmware": cfg.get("firmware", {}),
+            "block_domains": (cfg.get("network", {}) or {}).get("block_domains", []),
             "www_dir": "www",
+            "fw_dirs": [],
         }
     p4 = deep_merge(PS4_CONSOLE_DEFAULT, cfg.get("console", {}).get("ps4", {}) or {})
     return {
@@ -320,12 +338,13 @@ def active_console(cfg: Dict[str, Any]) -> Dict[str, Any]:
             "host_repo": p4["host_repo"],
             "host_ref": p4["host_ref"],
             "host_sha256": p4.get("host_sha256"),
-            "host_url": p4.get("host_url"),
+            "host_url": p4.get("host_zip_url") or p4.get("host_url"),
         },
         "payloads": p4["payloads"],
         "firmware": p4["firmware"],
         "block_domains": p4["block_domains"],
         "www_dir": p4["www_dir"],
+        "fw_dirs": p4.get("fw_dirs", []),
     }
 
 
@@ -361,9 +380,12 @@ def load_config(config_path: Path) -> Dict[str, Any]:
 
 
 def save_config(config: dict, config_path: Path) -> bool:
-    """Save configuration to file."""
+    """Save configuration to file atomically (tmp + replace)."""
     try:
-        config_path.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        config_path = Path(config_path)
+        tmp = config_path.with_name(config_path.name + ".tmp")
+        tmp.write_text(json.dumps(config, indent=2), encoding="utf-8")
+        tmp.replace(config_path)
         return True
     except Exception as e:
         print(f"Error saving config: {e}")

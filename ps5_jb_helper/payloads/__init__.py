@@ -33,6 +33,11 @@ __all__ = [
     "PayloadError",
     "PayloadDownloadError",
     "PayloadHashError",
+    "PS5_METHODS",
+    "resolve_method_payload",
+    "QUEUE_NAME",
+    "AUTOLOAD_TXT",
+    "PAYLOADS_TXT",
 ]
 
 
@@ -49,8 +54,31 @@ logger = logging.getLogger("ps5_jb_helper.payloads")
 PAYLOAD_DIRNAME = "payloads"
 MANIFEST_NAME = "payload_lists.json"
 DIGEST_NAME = ".payload-digests.json"
+QUEUE_NAME = "payloads_queue.json"
+AUTOLOAD_TXT = "autoload.txt"
+PAYLOADS_TXT = "payloads.txt"
 
 _INSTALLER_GLOB = "*-installer*.elf"
+
+# PS5 jailbreak system methods (payloads.method config key). The payload path
+# is resolved inside the staged serve tree; None = the installer .elf glob.
+PS5_METHODS = {
+    "webkit_autoloader": {"label": "webkit_autoloader", "glob": "*-installer*.elf"},
+    "elfldr": {"label": "elfldr", "glob": "shared/elfldr*.elf"},
+    "ftpsrv": {"label": "ftpsrv", "path": "payloads/ftpsrv-ps5.elf"},
+}
+
+
+def resolve_method_payload(www_root: Path, method: str) -> Optional[str]:
+    """Filename of the payload a PS5 method should boot, or None."""
+    spec = PS5_METHODS.get(method)
+    if not spec:
+        return None
+    root = Path(www_root)
+    if spec.get("path"):
+        return spec["path"] if (root / spec["path"]).is_file() else None
+    hits = sorted(root.glob(spec["glob"])) if root.is_dir() else []
+    return hits[0].relative_to(root).as_posix() if hits else None
 
 
 class PayloadError(Exception):
@@ -226,6 +254,7 @@ class PayloadManager:
         tmp.replace(dest)
         self._known_hashes[clean] = sha256_of(dest) or ""
         self._save_digests()
+        self.queue_add(clean)
         self.log.info("Registered uploaded payload %r", clean)
         return clean
 
@@ -245,6 +274,112 @@ class PayloadManager:
             return self._autoload
         matches = sorted(self.www.glob(_INSTALLER_GLOB)) if self.www.is_dir() else []
         return matches[0].name if matches else None
+
+    # -- payload queue + autoload.txt / payloads.txt generation -------------- #
+    def queue_load(self) -> List[dict]:
+        """Ordered queue entries [{"name", "enabled"}]; seeds from disk on first use."""
+        entries: List[dict] = []
+        path = self.www / QUEUE_NAME
+        if path.is_file():
+            try:
+                raw = json.loads(path.read_text(encoding="utf-8"))
+                for item in raw:
+                    if isinstance(item, dict) and sanitize_name(str(item.get("name", ""))):
+                        entries.append({"name": item["name"], "enabled": bool(item.get("enabled", True))})
+            except (ValueError, OSError) as exc:
+                self.log.warning("Could not read payload queue: %s", exc)
+        else:
+            entries = self._seed_queue()
+        return entries
+
+    def _seed_queue(self) -> List[dict]:
+        """Default queue: installer first, then every other served .elf, disabled."""
+        names = sorted(p.name for p in self.www.glob("*.elf") if p.is_file()) if self.www.is_dir() else []
+        installer = next((n for n in names if "installer" in n.lower()), None)
+        ordered = ([installer] if installer else []) + [n for n in names if n != installer]
+        autoload = self._autoload if self._autoload in names else None
+        return [{"name": n, "enabled": (n == (autoload or installer))} for n in ordered]
+
+    def queue_save(self, entries: List[dict]) -> None:
+        clean = []
+        for e in entries:
+            name = sanitize_name(str(e.get("name", "")))
+            if name:
+                clean.append({"name": name, "enabled": bool(e.get("enabled", True))})
+        self.queue_write_txt(clean)
+
+    def queue_write_txt(self, entries: Optional[List[dict]] = None) -> List[Path]:
+        """Persist the queue and regenerate autoload.txt (enabled, in order)
+        + payloads.txt (all)."""
+        if entries is None:
+            entries = self.queue_load()
+        self.www.mkdir(parents=True, exist_ok=True)
+        tmp = (self.www / QUEUE_NAME).with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(entries, indent=2), encoding="utf-8")
+        tmp.replace(self.www / QUEUE_NAME)
+        enabled = [e["name"] for e in entries if e.get("enabled")]
+        auto_lines = [
+            "# SEKT0R autoload queue — one ELF per line, first runs first",
+            *enabled,
+            "",
+        ]
+        rows = ["# name\tstate\tsize_bytes"]
+        for e in entries:
+            f = self.www / e["name"]
+            size = f.stat().st_size if f.is_file() else 0
+            rows.append(f"{e['name']}\t{'enabled' if e.get('enabled') else 'disabled'}\t{size}")
+        written = []
+        for name, text in ((AUTOLOAD_TXT, "\n".join(auto_lines)), (PAYLOADS_TXT, "\n".join(rows) + "\n")):
+            tmp = self.www / (name + ".tmp")
+            tmp.write_text(text, encoding="utf-8")
+            tmp.replace(self.www / name)
+            written.append(self.www / name)
+        return written
+
+    def queue_add(self, name: str, enabled: bool = True) -> List[dict]:
+        entries = self.queue_load()
+        if not any(e["name"] == name for e in entries):
+            entries.append({"name": name, "enabled": enabled})
+        self.queue_save(entries)
+        return entries
+
+    def queue_remove(self, name: str) -> List[dict]:
+        entries = [e for e in self.queue_load() if e["name"] != name]
+        self.queue_save(entries)
+        return entries
+
+    def queue_set_enabled(self, name: str, enabled: bool) -> List[dict]:
+        entries = self.queue_load()
+        for e in entries:
+            if e["name"] == name:
+                e["enabled"] = enabled
+        self.queue_save(entries)
+        return entries
+
+    def queue_move(self, name: str, delta: int) -> List[dict]:
+        entries = self.queue_load()
+        idx = next((i for i, e in enumerate(entries) if e["name"] == name), None)
+        if idx is None:
+            return entries
+        new = max(0, min(len(entries) - 1, idx + delta))
+        if new != idx:
+            entries.insert(new, entries.pop(idx))
+        self.queue_save(entries)
+        return entries
+
+    def queue_autoload(self) -> Optional[str]:
+        """First enabled queue entry — the payload the autoloader boots."""
+        for e in self.queue_load():
+            if e.get("enabled"):
+                return e["name"]
+        return None
+
+    def queue_sync_autoload(self) -> Optional[str]:
+        """Mirror the queue's first enabled entry into payloads.autoload_elf."""
+        target = self.queue_autoload()
+        if target and target != self._autoload:
+            self.set_autoload(target)
+        return self._autoload or target
 
     def verify(self, name: str) -> bool:
         """True when *name* still matches the digest recorded at install time."""
@@ -361,6 +496,7 @@ class PayloadManager:
         reg = self._registry()
         reg.pop(clean, None)
         self.save_lists(self.load_lists())
+        self.queue_remove(clean)
         if self._autoload == clean:
             self.set_autoload("")
         return True

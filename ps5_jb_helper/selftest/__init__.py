@@ -2,11 +2,14 @@
 import socket
 import ssl
 import struct
+import json
 import urllib.error
 import urllib.request
 from typing import Callable, List, Tuple
 
 from ps5_jb_helper.dns import build_query_packet, QTYPE_A, QTYPE_AAAA
+from ps5_jb_helper.download import USER_AGENT
+from ps5_jb_helper.config import active_console
 
 
 def self_test(
@@ -16,6 +19,7 @@ def self_test(
     https_port: int = 443,
     guide_domains: tuple = (),
     block_domains: tuple = (),
+    console: str = "ps5",
 ) -> List[Tuple[str, bool, str]]:
     """
     Real end-to-end checks against our own servers.
@@ -61,16 +65,22 @@ def self_test(
     ctx.verify_mode = ssl.CERT_NONE
 
     test_cases = [
-        (f"https://{ip}:{https_port}/document/en/ps5/", 200, "text/html", True),
-        (f"https://{ip}:{https_port}/document/en/ps5/src/firmware.js", 200, "text/javascript", False),
-        (f"https://{ip}:{https_port}/definitely-missing.js", 404, None, False),
+        (f"https://{ip}:{https_port}/autoload.txt", 200, "text/plain", False),
+        (f"https://{ip}:{https_port}/payloads.txt", 200, "text/plain", False),
+        (f"https://{ip}:{https_port}/payloads/payloads.json", 200, "application/json", False),
     ]
+    if console == "ps4":
+        test_cases.insert(0, (f"https://{ip}:{https_port}/document/en/ps4/", 200, "text/html", "PSPULSE"))
+    else:
+        test_cases.insert(0, (f"https://{ip}:{https_port}/document/en/ps5/", 200, "text/html", "webkit-autoloader"))
+        test_cases.append((f"https://{ip}:{https_port}/document/en/ps5/src/firmware.js", 200, "text/javascript", False))
+    test_cases.append((f"https://{ip}:{https_port}/definitely-missing.js", 404, None, False))
 
-    for path, want_code, want_ctype, check_wak in test_cases:
+    for path, want_code, want_ctype, check_body in test_cases:
         try:
             req = urllib.request.Request(
                 path,
-                headers={"Host": "manuals.playstation.net", "User-Agent": "ps5-jb-helper/1.1.0"}
+                headers={"Host": "manuals.playstation.net", "User-Agent": USER_AGENT}
             )
             try:
                 r = urllib.request.urlopen(req, timeout=8, context=ctx)
@@ -82,7 +92,22 @@ def self_test(
 
             ok = code == want_code and (want_ctype is None or want_ctype in ctype)
             if want_code == 200 and want_ctype == "text/html":
-                ok = ok and b"webkit-autoloader" in body and cache == "no-store"
+                ok = ok and check_body in body.decode("utf-8", "replace") and cache == "no-store"
+            if want_code == 200 and want_ctype == "text/plain":
+                # autoload.txt: first non-comment line must be a payload filename
+                lines = body.decode("utf-8", "replace").splitlines()
+                first = next((ln for ln in lines if ln and not ln.startswith("#")), "")
+                if path.endswith("autoload.txt"):
+                    ok = ok and bool(first) and first.endswith(".elf")
+                else:
+                    # payloads.txt: table header line
+                    ok = ok and bool(lines) and lines[0].startswith("#")
+                if want_ctype == "application/json":
+                    # payloads.json: valid JSON object
+                    try:
+                        ok = ok and isinstance(json.loads(body.decode("utf-8", "replace")), dict)
+                    except ValueError:
+                        ok = False
 
             results.append((f"HTTPS {path}", ok, f"HTTP {code}"))
         except Exception as e:
@@ -105,7 +130,10 @@ def run_self_test(
     https_port = config["network"]["https_port"]
 
     log_func("Running self-test …")
-    results = self_test(ip, dns_port, http_port, https_port, guide_domains, block_domains)
+    console = active_console(config)["name"]
+    guide_domains = guide_domains or tuple(config["network"]["guide_domains"])
+    block_domains = block_domains or tuple(config["network"]["block_domains"])
+    results = self_test(ip, dns_port, http_port, https_port, guide_domains, block_domains, console=console)
 
     all_ok = True
     for name, ok, detail in results:
