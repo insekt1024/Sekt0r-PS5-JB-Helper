@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ps5-jailbreak-helper"
-version = "2.2.0"
+version = "2.3.0"
 description = "Self-host the PS5 Relapse jailbreak; local DNS + HTTP/HTTPS server so the PS5 user guide loads the exploit payloads."
 readme = "README.md"
 requires-python = ">=3.10"

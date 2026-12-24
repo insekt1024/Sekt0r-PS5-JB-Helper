@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "SEKT0R AUTO JAILBREAK TOOLKIT",
-    "version": "2.2.0",
+    "version": "2.3.0",
     "author": "Security Research",
     "license": "MIT"
   },
@@ -275,6 +275,14 @@
     "chunk_size": 65536,
     "max_retries": 3,
     "retry_delay": 2
+  },
+  "auto_update": {
+    "enabled": true,
+    "check_on_start": true,
+    "repos": {
+      "webkit_autoloader": "itsPLK/ps5-webkit-autoloader",
+      "ftpsrv": "ps5-payload-dev/ftpsrv"
+    }
   },
   "gui": {
     "theme": "dark",

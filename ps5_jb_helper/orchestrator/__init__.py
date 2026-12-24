@@ -11,7 +11,10 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional
 
 from ps5_jb_helper.config import load_config, DEFAULT_CONFIG, active_console
-from ps5_jb_helper.download import download_file, download_files_parallel, DownloadError
+from ps5_jb_helper.download import (
+    download_file, download_files_parallel, DownloadError,
+    resolve_latest_release, find_asset,
+)
 from ps5_jb_helper.cert import ensure_cert, get_cert_paths
 from ps5_jb_helper.payloads import PayloadManager, resolve_method_payload, QUEUE_NAME
 from ps5_jb_helper.utils import (
@@ -36,14 +39,81 @@ def sha256_of(path: Path) -> str:
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
+def _resolve_latest_host_asset(config: dict) -> Optional[dict]:
+    """
+    Resolve the latest WebKit autoloader host asset from GitHub when auto_update
+    is enabled. Returns {url, sha256, tag} or None when pinned config should be used.
+    Missing auto_update config means pinned (tests / opt-out).
+    """
+    au = config.get("auto_update", {}) or {}
+    if au.get("enabled") is not True:
+        return None
+    repo = (au.get("repos", {}) or {}).get("webkit_autoloader") or config["upstream"].get("exploit_repo")
+    if not repo:
+        return None
+    try:
+        release = resolve_latest_release(repo)
+        tag = release.get("tag_name", "")
+        asset = find_asset(release, "host", ".py")
+        if not asset:
+            return None
+        url = asset.get("browser_download_url", "")
+        digest = asset.get("digest", "")
+        sha256 = digest.split(":", 1)[1] if digest.startswith("sha256:") else ""
+        return {"url": url, "sha256": sha256, "tag": tag}
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _resolve_latest_ftpsrv(config: dict) -> Optional[dict]:
+    """
+    Resolve the latest ftpsrv PS5 payload from GitHub when auto_update is enabled.
+    Returns {url, sha256, tag} or None when pinned config should be used.
+    Missing auto_update config means pinned (tests / opt-out).
+    Prefers ftpsrv-ps5.elf over ftpsrv-ps5-install.elf.
+    """
+    au = config.get("auto_update", {}) or {}
+    if au.get("enabled") is not True:
+        return None
+    repo = (au.get("repos", {}) or {}).get("ftpsrv") or "ps5-payload-dev/ftpsrv"
+    try:
+        release = resolve_latest_release(repo)
+        tag = release.get("tag_name", "")
+        assets = release.get("assets", [])
+        # Prefer exact ftpsrv-ps5.elf (non-install variant)
+        asset = next(
+            (a for a in assets if a.get("name") == "ftpsrv-ps5.elf"),
+            next((a for a in assets if a.get("name") == "ftpsrv-ps5-install.elf"), None),
+        )
+        if not asset:
+            return None
+        url = asset.get("browser_download_url", "")
+        digest = asset.get("digest", "")
+        sha256 = digest.split(":", 1)[1] if digest.startswith("sha256:") else ""
+        return {"url": url, "sha256": sha256, "tag": tag}
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def download_host_asset(staging: Path, config: dict) -> Path:
-    """Download the pinned upstream host asset (host.py) into staging."""
+    """Download the upstream host asset (host.py) into staging.
+
+    When auto_update is enabled, resolves the latest release asset from GitHub
+    instead of the pinned URL/sha.
+    """
     up = config["upstream"]
-    url = up["host_asset_url"]
+    latest = _resolve_latest_host_asset(config)
+    if latest:
+        url = latest["url"]
+        sha256 = latest.get("sha256") or None
+        tag = latest.get("tag", "latest")
+    else:
+        url = up["host_asset_url"]
+        sha256 = up.get("host_asset_sha256") or None
+        tag = up.get("exploit_ref", "pinned")
     dest = staging / "host.py"
-    download_file(url, dest, sha256=up.get("host_asset_sha256"))
-    expected = up.get("host_asset_sha256")
-    if expected and sha256_of(dest) != expected.lower():
+    download_file(url, dest, sha256=sha256)
+    if sha256 and sha256_of(dest) != sha256.lower():
         raise DownloadError(f"SHA-256 mismatch for {url}")
     return dest
 
@@ -288,13 +358,21 @@ def download_all(
         _apply_selfhost_shims(staging, log_func)
 
         # FTP payload first: the ftpsrv method boots payloads/ftpsrv-ps5.elf
-        log_func("Downloading FTP payload (ftpsrv v0.21.1) …")
         ftpsrv_path = staging / "payloads" / "ftpsrv-ps5.elf"
         if not ftpsrv_path.exists():
-            download_file(
-                up["ftpsrv_url"], ftpsrv_path, sha256=up["ftpsrv_sha256"], progress=progress,
-            )
-        log_func("  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
+            latest_ftpsrv = _resolve_latest_ftpsrv(config)
+            if latest_ftpsrv:
+                f_url = latest_ftpsrv["url"]
+                f_sha = latest_ftpsrv.get("sha256") or None
+                f_tag = latest_ftpsrv.get("tag", "latest")
+                log_func(f"Downloading FTP payload (ftpsrv {f_tag}) …")
+            else:
+                f_url = up["ftpsrv_url"]
+                f_sha = up.get("ftpsrv_sha256") or None
+                f_tag = up.get("ftpsrv", "pinned")
+                log_func(f"Downloading FTP payload (ftpsrv {f_tag}) …")
+            download_file(f_url, ftpsrv_path, sha256=f_sha, progress=progress)
+        log_func(f"  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
 
         apply_autoload_overlay(staging, _pick_autoload(staging, config, console_name))
 

@@ -1,18 +1,22 @@
 """Download module for PS5 Jailbreak Helper."""
 import hashlib
+import json
 import shutil
 import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Union
+from typing import Callable, Dict, List, Optional, Tuple, Union
 import time
 import random
 
 
 # User agent for downloads
 USER_AGENT = "ps5-jb-helper/2.0.0"
+
+# GitHub API base
+GITHUB_API = "https://api.github.com"
 
 DEFAULT_TIMEOUT = 60
 DEFAULT_CHUNK_SIZE = 65536
@@ -172,3 +176,91 @@ def verify_sha256(file_path: Path, expected: str) -> bool:
         for chunk in iter(lambda: f.read(65536), b""):
             h.update(chunk)
     return h.hexdigest().lower() == expected.lower()
+
+
+# --------------------------------------------------------------------------- #
+# GitHub latest-release resolver (auto-fetch latest versions at runtime)
+# --------------------------------------------------------------------------- #
+def _gh_request(url: str, timeout: int = DEFAULT_TIMEOUT) -> dict:
+    """Make a GitHub API GET request and return parsed JSON."""
+    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def resolve_latest_release(repo: str, tag: Optional[str] = None) -> dict:
+    """
+    Resolve a GitHub release. If *tag* is given, fetch that specific tag;
+    otherwise fetch the latest release (excluding pre-releases unless all are pre).
+
+    Returns the release JSON dict with tag_name, assets, etc.
+    Raises DownloadError on failure.
+    """
+    endpoint = f"/repos/{repo}/releases/tags/{tag}" if tag else f"/repos/{repo}/releases/latest"
+    try:
+        return _gh_request(GITHUB_API + endpoint)
+    except Exception as e:
+        raise DownloadError(f"GitHub release lookup failed for {repo}: {e}") from e
+
+
+def find_asset(release: dict, name_contains: str, name_endswith: Optional[str] = None) -> Optional[dict]:
+    """
+    Find an asset in a release whose name contains *name_contains* (and optionally
+    ends with *name_endswith*). Returns the asset dict or None.
+    """
+    for a in release.get("assets", []):
+        name = a.get("name", "")
+        if name_contains in name and (name_endswith is None or name.endswith(name_endswith)):
+            return a
+    return None
+
+
+def resolve_latest_payload_url(repo: str, asset_name: str, tag: Optional[str] = None) -> Tuple[str, str, str]:
+    """
+    Resolve the download URL + SHA-256 for a payload asset from GitHub.
+
+    Returns (tag_name, download_url, sha256_hex).
+    The sha256 comes from the asset digest (sha256:...) when available.
+    """
+    release = resolve_latest_release(repo, tag)
+    tag_name = release.get("tag_name", "unknown")
+    asset = find_asset(release, asset_name)
+    if not asset:
+        raise DownloadError(f"Asset '{asset_name}' not found in {repo} release {tag_name}")
+    url = asset.get("browser_download_url", "")
+    digest = asset.get("digest", "")
+    sha256 = ""
+    if digest.startswith("sha256:"):
+        sha256 = digest.split(":", 1)[1]
+    return tag_name, url, sha256
+
+
+def check_for_updates(config: dict) -> dict:
+    """
+    Check configured repos for newer releases than the pinned refs.
+
+    Returns a dict of {repo: {"pinned": ..., "latest": ..., "update_available": bool}}.
+    Non-fatal: failures per-repo are recorded as errors, not raised.
+    """
+    results: Dict[str, dict] = {}
+
+    def check(repo_key: str, repo: str, pinned: str) -> None:
+        try:
+            release = resolve_latest_release(repo)
+            latest = release.get("tag_name", "")
+            results[repo_key] = {
+                "pinned": pinned,
+                "latest": latest,
+                "update_available": latest != pinned,
+            }
+        except Exception as e:  # noqa: BLE001
+            results[repo_key] = {"pinned": pinned, "latest": "", "error": str(e)}
+
+    up = config.get("upstream", {})
+    check("webkit_autoloader", up.get("exploit_repo", ""), up.get("exploit_ref", ""))
+
+    p4 = config.get("console", {}).get("ps4", {})
+    if p4.get("host_repo"):
+        check("ps4_host", p4["host_repo"], p4.get("host_ref", ""))
+
+    return results

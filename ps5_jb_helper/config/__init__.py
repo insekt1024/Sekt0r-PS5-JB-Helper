@@ -124,6 +124,22 @@ CONFIG_SCHEMA = {
             },
             "required": ["timeout", "chunk_size", "max_retries", "retry_delay"]
         },
+        "auto_update": {
+            "type": "object",
+            "properties": {
+                "enabled": {"type": "boolean"},
+                "check_on_start": {"type": "boolean"},
+                "repos": {
+                    "type": "object",
+                    "properties": {
+                        "webkit_autoloader": {"type": "string"},
+                        "ftpsrv": {"type": "string"},
+                    },
+                    "additionalProperties": True
+                }
+            },
+            "required": ["enabled"]
+        },
         "gui": {
             "type": "object",
             "properties": {
@@ -163,7 +179,7 @@ CONFIG_SCHEMA = {
 
 
 DEFAULT_CONFIG = {
-    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.2.0", "author": "Security Research", "license": "MIT"},
+    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.3.0", "author": "Security Research", "license": "MIT"},
     "upstream": {
         "host_repo": "itsPLK/ps5-webkit-autoloader",
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
@@ -301,6 +317,14 @@ DEFAULT_CONFIG = {
         "chunk_size": 65536,
         "max_retries": 3,
         "retry_delay": 2
+    },
+    "auto_update": {
+        "enabled": True,
+        "check_on_start": True,
+        "repos": {
+            "webkit_autoloader": "itsPLK/ps5-webkit-autoloader",
+            "ftpsrv": "ps5-payload-dev/ftpsrv",
+        }
     },
     "gui": {
         "theme": "dark",

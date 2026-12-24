@@ -57,6 +57,7 @@ from ps5_jb_helper import (
     QueueHandler,
     download_all,
     run_self_test,
+    check_for_updates,
     I18n,
     create_i18n,
     GUIDE_DOMAINS,
@@ -79,7 +80,7 @@ from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
 # ─── constants ─────────────────────────────────────────────────────────────
 
 APP_NAME = "Sekt0r Auto Jailbreak Tool"
-APP_VER = "2.2.0"
+APP_VER = "2.3.0"
 
 # Same base-dir resolution as the tkinter entry point.
 def _get_base() -> Path:
@@ -358,6 +359,9 @@ class AppWindow(QWidget):
         self.btn_dl_opt = QPushButton(self.t("dl_opt"))
         self.btn_dl_opt.clicked.connect(self.on_dl_optional)
         helpers.addWidget(self.btn_dl_opt)
+        self.btn_check_updates = QPushButton(self.t("check_updates"))
+        self.btn_check_updates.clicked.connect(self.on_check_updates)
+        helpers.addWidget(self.btn_check_updates)
         outer.addLayout(helpers)
 
         pay = QFrame()
@@ -782,6 +786,30 @@ class AppWindow(QWidget):
             except Exception as e:  # noqa: BLE001
                 self.q.put(("progress_stop",))
                 self.log(self.t("dl_fail", err=e), level="error")
+            finally:
+                self.q.put(("busy", False))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def on_check_updates(self) -> None:
+        if self.busy:
+            return
+        self.q.put(("busy", True))
+        self.log("Checking for updates …")
+
+        def work() -> None:
+            try:
+                results = check_for_updates(CFG)
+                updates = [
+                    f"{k}: {v.get('pinned','')} → {v.get('latest','')}"
+                    for k, v in results.items() if v.get("update_available")
+                ]
+                if updates:
+                    self.q.put(("log", self.t("updates_found", repos="; ".join(updates))))
+                else:
+                    self.q.put(("log", self.t("updates_none")))
+            except Exception as e:  # noqa: BLE001
+                self.q.put(("log", self.t("update_check_fail", err=e)))
             finally:
                 self.q.put(("busy", False))
 

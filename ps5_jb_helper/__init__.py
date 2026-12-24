@@ -3,7 +3,7 @@
 from ps5_jb_helper.config import load_config, DEFAULT_CONFIG, active_console, validate_config, save_config, CFG
 from ps5_jb_helper.dns import DNSServer, DNSHandler, build_query_packet
 from ps5_jb_helper.http import WebServer, ExploitHandler, map_path, create_servers
-from ps5_jb_helper.download import download_file, DownloadError
+from ps5_jb_helper.download import download_file, DownloadError, check_for_updates
 from ps5_jb_helper.cert import ensure_cert, generate_self_signed_cert, verify_cert, get_cert_paths
 from ps5_jb_helper.network import list_interfaces, pick_default_interface, port_owner, run_elevated, set_static_ip, set_dhcp, add_firewall_rules
 from ps5_jb_helper.utils import setup_logging, verify_www, compute_required_files, create_manifest, QueueHandler
@@ -49,7 +49,7 @@ __all__ = [
     "load_config", "DEFAULT_CONFIG", "validate_config", "save_config", "CFG",
     "DNSServer", "DNSHandler", "build_query_packet",
     "WebServer", "ExploitHandler", "map_path", "create_servers",
-    "download_file", "DownloadError",
+    "download_file", "DownloadError", "check_for_updates",
     "ensure_cert", "generate_self_signed_cert", "verify_cert", "get_cert_paths",
     "list_interfaces", "pick_default_interface", "port_owner", "run_elevated", "set_static_ip", "set_dhcp", "add_firewall_rules",
     "setup_logging", "verify_www", "compute_required_files", "create_manifest", "QueueHandler",
@@ -64,4 +64,4 @@ __all__ = [
     "STATIC_IP", "STATIC_MASK", "PS5_IP",
 ]
 
-__version__ = "2.2.0"
+__version__ = "2.3.0"
