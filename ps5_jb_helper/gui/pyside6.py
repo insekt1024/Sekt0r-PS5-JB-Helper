@@ -79,7 +79,7 @@ from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
 # ─── constants ─────────────────────────────────────────────────────────────
 
 APP_NAME = "Sekt0r Auto Jailbreak Tool"
-APP_VER = "2.0.0"
+APP_VER = "2.1.0"
 
 # Same base-dir resolution as the tkinter entry point.
 def _get_base() -> Path:
@@ -112,6 +112,29 @@ def fw_unsupported(fw, cfg):
     if not fw:
         return False
     return fw not in active_console(cfg)["firmware"].get("supported", [])
+
+
+def console_ps5(cfg) -> bool:
+    """True when the selected console is PS5."""
+    return active_console(cfg)["name"] == "ps5"
+
+
+def _key_ps4(base_key: str) -> str:
+    """Return the *_ps4 variant key when PS4 is selected, else the base key."""
+    return base_key + "_ps4" if not console_ps5(CFG) else base_key
+
+
+def _title_key() -> str:
+    return _key_ps4("title")
+
+def _subtitle_key() -> str:
+    return _key_ps4("subtitle")
+
+def _fw_warn_key() -> str:
+    return _key_ps4("fw_warn")
+
+def _firmware_info_key() -> str:
+    return _key_ps4("firmware_info")
 
 
 def served_version_text(cfg, manifest):
@@ -237,11 +260,11 @@ class AppWindow(QWidget):
         outer.setContentsMargins(14, 4, 14, 4)
 
         head = QHBoxLayout()
-        self.lbl_title = QLabel(self.t("title"))
+        self.lbl_title = QLabel(self.t(_title_key()))
         self.lbl_title.setObjectName("BigLabel")
         head.addWidget(self.lbl_title)
         head.addStretch()
-        self.lbl_sub = QLabel(self.t("subtitle", version=APP_VER))
+        self.lbl_sub = QLabel(self.t(_subtitle_key(), version=APP_VER))
         self.lbl_sub.setObjectName("DimLabel")
         head.addWidget(self.lbl_sub)
         self.btn_lang = QPushButton(self.t("lang"))
@@ -250,7 +273,7 @@ class AppWindow(QWidget):
         head.addWidget(self.btn_lang)
         outer.addLayout(head)
 
-        self.lbl_warn = QLabel(self.t("fw_warn"))
+        self.lbl_warn = QLabel(self.t(_fw_warn_key()))
         self.lbl_warn.setObjectName("WarnLabel")
         self.lbl_warn.setStyleSheet(
             f"background: #2a2010; color: {CFG['gui']['colors']['warning']}; "
@@ -258,7 +281,7 @@ class AppWindow(QWidget):
         )
         outer.addWidget(self.lbl_warn)
 
-        self.lbl_fw_info = QLabel(self.t("firmware_info"))
+        self.lbl_fw_info = QLabel(self.t(_firmware_info_key()))
         self.lbl_fw_info.setObjectName("DimLabel")
         outer.addWidget(self.lbl_fw_info)
 
@@ -503,9 +526,9 @@ class AppWindow(QWidget):
         self.setLayoutDirection(
             Qt.LayoutDirection.RightToLeft if self.i18n.is_rtl else Qt.LayoutDirection.LeftToRight
         )
-        self.lbl_title.setText(self.t("title"))
-        self.lbl_sub.setText(self.t("subtitle", version=APP_VER))
-        self.lbl_warn.setText(self.t("fw_warn"))
+        self.lbl_title.setText(self.t(_title_key()))
+        self.lbl_sub.setText(self.t(_subtitle_key(), version=APP_VER))
+        self.lbl_warn.setText(self.t(_fw_warn_key()))
         self.lbl_warn.setStyleSheet(
             f"background: #2a2010; color: {CFG['gui']['colors']['warning']}; font-size: 9pt; padding: 6px 10px;"
         )
@@ -929,6 +952,9 @@ class AppWindow(QWidget):
         global WWW
         WWW = BASE / active_console(CFG)["www_dir"]
         self.log(f"Console switched to {name.upper()} — serving {WWW}")
+        self.lbl_title.setText(self.t(_title_key()))
+        self.lbl_sub.setText(self.t(_subtitle_key(), version=APP_VER))
+        self.lbl_warn.setText(self.t(_fw_warn_key()))
         self.refresh_files_status()
         self.refresh_version()
         self.refresh_payloads()

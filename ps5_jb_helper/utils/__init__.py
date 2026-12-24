@@ -4,9 +4,45 @@ import json
 import logging
 import queue
 import re
+import threading
 import time
+from collections import defaultdict
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Callable
+from typing import Any, Dict, List, Optional, Callable, Tuple
+
+
+class RateLimiter:
+    """Token bucket rate limiter per client IP (shared by DNS + HTTP)."""
+
+    def __init__(self, rate: int = 50, burst: int = 100, window: float = 1.0):
+        self.rate = rate
+        self.burst = burst
+        self.window = window
+        self._buckets: Dict[str, Tuple[float, float]] = {}
+        self._lock = threading.RLock()
+
+    def _refill(self, ip: str) -> float:
+        now = time.time()
+        tokens, last = self._buckets.get(ip, (float(self.burst), now))
+        elapsed = now - last
+        tokens = min(self.burst, tokens + elapsed * self.rate / self.window)
+        self._buckets[ip] = (tokens, now)
+        return tokens
+
+    def allow(self, ip: str) -> bool:
+        with self._lock:
+            tokens = self._refill(ip)
+            if tokens >= 1:
+                self._buckets[ip] = (tokens - 1, time.time())
+                return True
+            return False
+
+    def cleanup_old(self, max_age: float = 300.0) -> None:
+        with self._lock:
+            now = time.time()
+            to_remove = [ip for ip, (_, last) in self._buckets.items() if now - last > max_age]
+            for ip in to_remove:
+                del self._buckets[ip]
 
 
 class QueueHandler(logging.Handler):

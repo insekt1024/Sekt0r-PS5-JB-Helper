@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Callable, Optional, Tuple, Dict
 
 from ps5_jb_helper.config import DEFAULT_CONFIG, CFG
+from ps5_jb_helper.utils import RateLimiter
 
 # Path of a firmware-specific offsets chunk, e.g. /offsets/13.60.js
 OFFSETS_RE = re.compile(r"^/offsets/(\d+\.\d+)\.js$", re.IGNORECASE)
@@ -37,48 +38,6 @@ MIME_TYPES = {
     ".svg": "image/svg+xml",
     ".woff2": "font/woff2",
 }
-
-
-class RateLimiter:
-    """Token bucket rate limiter per client IP."""
-
-    def __init__(self, rate: int = 50, burst: int = 100, window: float = 1.0):
-        """
-        Args:
-            rate: Requests per window allowed
-            burst: Maximum burst allowance
-            window: Time window in seconds
-        """
-        self.rate = rate
-        self.burst = burst
-        self.window = window
-        self._buckets: Dict[str, Tuple[float, float]] = {}  # ip -> (tokens, last_update)
-        self._lock = threading.RLock()
-
-    def _refill(self, ip: str) -> float:
-        now = time.time()
-        tokens, last = self._buckets.get(ip, (float(self.burst), now))
-        elapsed = now - last
-        tokens = min(self.burst, tokens + elapsed * self.rate / self.window)
-        self._buckets[ip] = (tokens, now)
-        return tokens
-
-    def allow(self, ip: str) -> bool:
-        """Check if request from IP is allowed. Returns True if allowed."""
-        with self._lock:
-            tokens = self._refill(ip)
-            if tokens >= 1:
-                self._buckets[ip] = (tokens - 1, time.time())
-                return True
-            return False
-
-    def cleanup_old(self, max_age: float = 300.0) -> None:
-        """Remove entries older than max_age seconds."""
-        with self._lock:
-            now = time.time()
-            to_remove = [ip for ip, (_, last) in self._buckets.items() if now - last > max_age]
-            for ip in to_remove:
-                del self._buckets[ip]
 
 
 # Pattern for deep asset paths like /document/en/ps5/src/firmware.js

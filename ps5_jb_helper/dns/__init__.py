@@ -7,6 +7,8 @@ import time
 from collections import defaultdict
 from typing import Optional, Tuple, Dict
 
+from ps5_jb_helper.utils import RateLimiter
+
 
 # DNS constants
 DNS_PORT = 53
@@ -19,7 +21,6 @@ RCODE_NXDOMAIN = 3
 QTYPE_A = 1
 QTYPE_AAAA = 28
 CLASS_IN = 1
-
 
 class DNSCache:
     """Simple TTL-based DNS cache."""
@@ -57,48 +58,6 @@ class DNSCache:
     def clear(self) -> None:
         with self._lock:
             self._cache.clear()
-
-
-class RateLimiter:
-    """Token bucket rate limiter per client IP."""
-
-    def __init__(self, rate: int = 100, burst: int = 200, window: float = 1.0):
-        """
-        Args:
-            rate: Requests per window allowed
-            burst: Maximum burst allowance
-            window: Time window in seconds
-        """
-        self.rate = rate
-        self.burst = burst
-        self.window = window
-        self._buckets: Dict[str, Tuple[float, float]] = {}  # ip -> (tokens, last_update)
-        self._lock = threading.RLock()
-
-    def _refill(self, ip: str) -> float:
-        now = time.time()
-        tokens, last = self._buckets.get(ip, (float(self.burst), now))
-        elapsed = now - last
-        tokens = min(self.burst, tokens + elapsed * self.rate / self.window)
-        self._buckets[ip] = (tokens, now)
-        return tokens
-
-    def allow(self, ip: str) -> bool:
-        """Check if request from IP is allowed. Returns True if allowed."""
-        with self._lock:
-            tokens = self._refill(ip)
-            if tokens >= 1:
-                self._buckets[ip] = (tokens - 1, time.time())
-                return True
-            return False
-
-    def cleanup_old(self, max_age: float = 300.0) -> None:
-        """Remove entries older than max_age seconds."""
-        with self._lock:
-            now = time.time()
-            to_remove = [ip for ip, (_, last) in self._buckets.items() if now - last > max_age]
-            for ip in to_remove:
-                del self._buckets[ip]
 
 
 def parse_qname(data: bytes, offset: int) -> Tuple[str, int]:

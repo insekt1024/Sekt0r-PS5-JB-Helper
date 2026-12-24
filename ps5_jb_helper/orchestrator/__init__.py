@@ -110,10 +110,19 @@ def apply_autoload_overlay(root: Path, chosen: str) -> None:
 
 
 def _pick_autoload(root: Path, config: dict) -> str:
-    """Chosen payload filename: queue > explicit config > method > staged installer."""
+    """Chosen payload filename: queue > explicit config > console default > method > staged installer.
+
+    Console default comes from ``payload_autoload.ps5`` / ``payload_autoload.ps4``:
+    PS5 boots ``pldmngr.elf`` by default, PS4 boots ``goldhen.bin``.
+    """
     chosen = (config.get("payloads", {}).get("autoload_elf") or "").strip()
     if chosen:
         return chosen
+    console_name = (config.get("console", {}).get("selected", "ps5") or "ps5").lower()
+    autoload_map = config.get("payload_autoload", {})
+    default_payload = autoload_map.get("ps5" if console_name == "ps5" else "ps4")
+    if default_payload:
+        return default_payload
     method_payload = resolve_method_payload(root, config.get("payloads", {}).get("method", "webkit_autoloader"))
     if method_payload:
         return method_payload

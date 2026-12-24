@@ -20,24 +20,32 @@ CONFIG_SCHEMA = {
             "type": "object",
             "properties": {
                 "host_repo": {"type": "string"},
-                                "host_ref": {"type": "string"},
-                                "overlay_repo": {"type": "string"},
-                                "overlay_branch": {"type": "string"},
-                                "exploit_repo": {"type": "string"},
-                                "exploit_ref": {"type": "string"},
-                                "host_asset_url": {"type": "string", "format": "uri"},
-                                "host_asset_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
-                                "legacy_fallback": {
-                                    "type": "object",
-                                    "properties": {
-                                        "host_repo": {"type": "string"},
-                                        "host_ref": {"type": "string"},
-                                    },
-                                },
-                                "ftpsrv_url": {"type": "string", "format": "uri"},
-                                "ftpsrv_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
-                            },
+                "host_ref": {"type": "string"},
+                "overlay_repo": {"type": "string"},
+                "overlay_branch": {"type": "string"},
+                "exploit_repo": {"type": "string"},
+                "exploit_ref": {"type": "string"},
+                "host_asset_url": {"type": "string", "format": "uri"},
+                "host_asset_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+                "legacy_fallback": {
+                    "type": "object",
+                    "properties": {
+                        "host_repo": {"type": "string"},
+                        "host_ref": {"type": "string"},
+                    },
+                },
+                "ftpsrv_url": {"type": "string", "format": "uri"},
+                "ftpsrv_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+            },
             "required": ["host_repo", "host_ref", "overlay_repo", "overlay_branch", "ftpsrv_url", "ftpsrv_sha256"]
+        },
+        "payload_autoload": {
+            "type": "object",
+            "properties": {
+                "ps5": {"type": "string"},
+                "ps4": {"type": "string"},
+                "note": {"type": "string"}
+            }
         },
         "network": {
             "type": "object",
@@ -155,7 +163,7 @@ CONFIG_SCHEMA = {
 
 
 DEFAULT_CONFIG = {
-    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.0.0", "author": "Security Research", "license": "MIT"},
+    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.1.0", "author": "Security Research", "license": "MIT"},
     "upstream": {
         "host_repo": "itsPLK/ps5-webkit-autoloader",
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
@@ -173,6 +181,11 @@ DEFAULT_CONFIG = {
                 },
         "ftpsrv_url": "https://github.com/ps5-payload-dev/ftpsrv/releases/download/v0.21.1/ftpsrv-ps5.elf",
         "ftpsrv_sha256": "7d4b31c83eae4e056580482a3a074e1db25922efc74ac1e439473b45d71a5938"
+    },
+    "payload_autoload": {
+        "ps5": "pldmngr.elf",
+        "ps4": "goldhen.bin",
+        "note": "Set payloads.autoload_elf to override per console. Bump upstream pins above to the latest GitHub release then re-pin host_asset_sha256."
     },
     "network": {
         "dns_port": 53,
@@ -203,13 +216,25 @@ DEFAULT_CONFIG = {
             "kexp_2026_05_25.bin",
             "nanodns.elf",
             "webfile-manager.elf",
+            "pldmngr.elf",
+            "goldhen.bin",
         ],
         "registry": {
                     "webfile-manager.elf": {
                         "url": "https://github.com/owendswang/ps5-web-file-manager/releases/download/v1.14/web-file-mgr-v1.14.elf",
                         "sha256": "8493c0bd11d77f9cce4b6c93564ffcae7185a5b530ecf856a768519c2514e231",
                         "group": "optional",
-                    }
+                    },
+                    "pldmngr.elf": {
+                        "url": None,
+                        "sha256": None,
+                        "group": "optional",
+                    },
+                    "goldhen.bin": {
+                        "url": None,
+                        "sha256": None,
+                        "group": "optional",
+                    },
                 },
             },
             # Per-console overrides. PS5 keeps using the flat upstream/payloads/firmware

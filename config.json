@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "SEKT0R AUTO JAILBREAK TOOLKIT",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "author": "Security Research",
     "license": "MIT"
   },
@@ -20,6 +20,11 @@
     },
     "ftpsrv_url": "https://github.com/ps5-payload-dev/ftpsrv/releases/download/v0.21.1/ftpsrv-ps5.elf",
     "ftpsrv_sha256": "7d4b31c83eae4e056580482a3a074e1db25922efc74ac1e439473b45d71a5938"
+  },
+  "payload_autoload": {
+    "ps5": "pldmngr.elf",
+    "ps4": "goldhen.bin",
+    "note": "Set payloads.autoload_elf to override per console. Bump upstream pins above to the latest GitHub release then re-pin host_asset_sha256."
   },
   "network": {
     "dns_port": 53,
@@ -62,12 +67,24 @@
       "elfldr-ps5-1360.elf",
       "kexp_2026_05_25.bin",
       "nanodns.elf",
-      "webfile-manager.elf"
+      "webfile-manager.elf",
+      "pldmngr.elf",
+      "goldhen.bin"
     ],
     "registry": {
       "webfile-manager.elf": {
         "url": "https://github.com/owendswang/ps5-web-file-manager/releases/download/v1.14/web-file-mgr-v1.14.elf",
         "sha256": "8493c0bd11d77f9cce4b6c93564ffcae7185a5b530ecf856a768519c2514e231",
+        "group": "optional"
+      },
+      "pldmngr.elf": {
+        "url": null,
+        "sha256": null,
+        "group": "optional"
+      },
+      "goldhen.bin": {
+        "url": null,
+        "sha256": null,
         "group": "optional"
       }
     }
