@@ -34,6 +34,7 @@ __all__ = [
     "PayloadDownloadError",
     "PayloadHashError",
     "PS5_METHODS",
+    "PS4_METHODS",
     "resolve_method_payload",
     "QUEUE_NAME",
     "AUTOLOAD_TXT",
@@ -68,17 +69,31 @@ PS5_METHODS = {
     "ftpsrv": {"label": "ftpsrv", "path": "payloads/ftpsrv-ps5.elf"},
 }
 
+# PS4 system methods. GoldHEN is the stable Wobkot-derived PS4 payload.
+PS4_METHODS = {
+    "goldhen": {"label": "goldhen", "glob": "**/goldhen*.bin"},
+}
 
-def resolve_method_payload(www_root: Path, method: str) -> Optional[str]:
-    """Filename of the payload a PS5 method should boot, or None."""
-    spec = PS5_METHODS.get(method)
+
+def _resolve_method_payload_for_methods(root: Path, methods: dict, method: str) -> Optional[str]:
+    """Resolve a payload path for one method spec dict."""
+    spec = methods.get(method)
     if not spec:
         return None
-    root = Path(www_root)
     if spec.get("path"):
         return spec["path"] if (root / spec["path"]).is_file() else None
     hits = sorted(root.glob(spec["glob"])) if root.is_dir() else []
     return hits[0].relative_to(root).as_posix() if hits else None
+
+
+def resolve_method_payload(www_root: Path, method: str, console: str = "ps5") -> Optional[str]:
+    """Filename of the payload a console method should boot, or None.
+
+    ``console`` selects which method table to use: ``ps5`` uses ``PS5_METHODS``,
+    ``ps4`` uses ``PS4_METHODS``.
+    """
+    methods = PS4_METHODS if console == "ps4" else PS5_METHODS
+    return _resolve_method_payload_for_methods(Path(www_root), methods, method)
 
 
 class PayloadError(Exception):

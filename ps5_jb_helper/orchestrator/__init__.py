@@ -109,11 +109,12 @@ def apply_autoload_overlay(root: Path, chosen: str) -> None:
     inject_base_href(index_path)
 
 
-def _pick_autoload(root: Path, config: dict) -> str:
+def _pick_autoload(root: Path, config: dict, console: str = "ps5") -> str:
     """Chosen payload filename: queue > explicit config > console default > method > staged installer.
 
     Console default comes from ``payload_autoload.ps5`` / ``payload_autoload.ps4``:
     PS5 boots ``pldmngr.elf`` by default, PS4 boots ``goldhen.bin``.
+    Method resolution uses PS4 methods (goldhen) when console is ``ps4``.
     """
     chosen = (config.get("payloads", {}).get("autoload_elf") or "").strip()
     if chosen:
@@ -123,7 +124,7 @@ def _pick_autoload(root: Path, config: dict) -> str:
     default_payload = autoload_map.get("ps5" if console_name == "ps5" else "ps4")
     if default_payload:
         return default_payload
-    method_payload = resolve_method_payload(root, config.get("payloads", {}).get("method", "webkit_autoloader"))
+    method_payload = resolve_method_payload(root, config.get("payloads", {}).get("method", "webkit_autoloader"), console_name)
     if method_payload:
         return method_payload
     installer = next(root.glob("*-installer*.elf"), None)
@@ -259,6 +260,7 @@ def download_all(
         config = load_config(www_root.parent / "config.json")
 
     console = active_console(config)
+    console_name = console["name"]
     www_root = Path(www_root).parent / console["www_dir"]
     if console["name"] == "ps4":
         return download_ps4_tree(www_root, config, log_func, progress)
@@ -294,7 +296,7 @@ def download_all(
             )
         log_func("  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
 
-        apply_autoload_overlay(staging, _pick_autoload(staging, config))
+        apply_autoload_overlay(staging, _pick_autoload(staging, config, console_name))
 
         problems = validate_staged_tree(staging)
         if problems:
@@ -307,7 +309,7 @@ def download_all(
             raise DownloadError("Integrity check failed:\n  " + "\n  ".join(problems))
 
         # Installer identity for the manifest
-        chosen = _pick_autoload(staging, config)
+        chosen = _pick_autoload(staging, config, console_name)
         installer = next(staging.glob("*-installer*.elf"), None)
         installer_sha256 = sha256_of(installer) if installer else sha256_of(staging / chosen)
 

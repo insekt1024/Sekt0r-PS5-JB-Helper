@@ -71,7 +71,7 @@ from ps5_jb_helper import (
     REQUIRED_FILES,
     active_console,
 )
-from ps5_jb_helper.payloads import PayloadError, PayloadManager, PS5_METHODS
+from ps5_jb_helper.payloads import PayloadError, PayloadManager, PS5_METHODS, PS4_METHODS
 from ps5_jb_helper.usb import export_outputs, list_usb_drives
 from ps5_jb_helper.utils import format_bytes, read_manifest
 from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
@@ -416,7 +416,7 @@ class AppWindow(QWidget):
         self.lbl_method = QLabel(self.t("method"))
         row1.addWidget(self.lbl_method)
         self.cmb_method = QComboBox()
-        self.cmb_method.addItems(list(PS5_METHODS))
+        self._refresh_method_items()
         self.cmb_method.setCurrentText(CFG["payloads"].get("method", "webkit_autoloader"))
         self.cmb_method.currentTextChanged.connect(self.on_method_changed)
         row1.addWidget(self.cmb_method)
@@ -560,6 +560,7 @@ class AppWindow(QWidget):
         self.lbl_usb_drive.setText(self.t("usb_drive"))
         self.btn_usb_refresh.setText(self.t("refresh"))
         self.tbl_queue.setHorizontalHeaderLabels([self.t("payload_name"), self.t("queue_enabled")])
+        self._refresh_method_items()
         self.refresh_usb_status()
         self.refresh_files_status()
         self.refresh_server_status()
@@ -955,15 +956,40 @@ class AppWindow(QWidget):
         self.lbl_title.setText(self.t(_title_key()))
         self.lbl_sub.setText(self.t(_subtitle_key(), version=APP_VER))
         self.lbl_warn.setText(self.t(_fw_warn_key()))
+        self._refresh_method_items()
         self.refresh_files_status()
         self.refresh_version()
         self.refresh_payloads()
         self.refresh_queue()
 
-    def on_method_changed(self, method: str) -> None:
+    def _refresh_method_items(self) -> None:
+        """Populate the method combo with PS5 or PS4 methods based on the selected console.
+
+        Items store the method key as item data; displayed text is translated
+        via ``method_<key>`` i18n keys (falling back to the raw key).
+        """
+        console_name = active_console(CFG)["name"]
+        methods = PS4_METHODS if console_name == "ps4" else PS5_METHODS
+        was_blocked = self.cmb_method.blockSignals(True)
+        try:
+            cur_key = self.cmb_method.currentData() or self.cmb_method.currentText()
+            if cur_key not in methods:
+                cur_key = CFG["payloads"].get("method", "webkit_autoloader")
+            self.cmb_method.clear()
+            for key in methods:
+                label = self.t(f"method_{key}") or key
+                self.cmb_method.addItem(label, key)
+            if cur_key in methods:
+                idx = list(methods).index(cur_key)
+                self.cmb_method.setCurrentIndex(idx)
+        finally:
+            self.cmb_method.blockSignals(was_blocked)
+
+    def on_method_changed(self, _label: str) -> None:
+        method = self.cmb_method.currentData() or _label
         CFG["payloads"]["method"] = method
         save_config(CFG, CONFIG_FILE)
-        self.log(f"PS5 system method: {method}")
+        self.log(f"{active_console(CFG)['name'].upper()} system method: {method}")
 
     def refresh_queue(self) -> None:
         mgr = PayloadManager(self.www, log=self.logger)
