@@ -36,6 +36,7 @@ from ps5_jb_helper import (
     setup_logging, verify_www, compute_required_files, QueueHandler,
     download_all, run_self_test,
     I18n, create_i18n,
+    check_all_deps,
 )
 from ps5_jb_helper.config import active_console, save_config
 from ps5_jb_helper.usb import export_outputs, list_usb_drives
@@ -657,6 +658,19 @@ def main(argv=None) -> None:
             WWW = BASE / active_console(CFG)["www_dir"]
             print(f"Console set to {argv[i + 1]} (serve root: {WWW})")
             return
+    if "--update-deps" in argv:
+        apply = "--apply" in argv
+        report = check_all_deps(apply=apply)
+        if report.has_updates:
+            print("Dependency updates available:")
+            for ch in report.changes:
+                if ch.changed:
+                    print(f"  {ch.source}: {ch.current} -> {ch.latest}")
+        else:
+            print("All dependencies are up to date.")
+        if report.applied:
+            print("Applied: pins written to requirements.txt, pyproject.toml, config.json.")
+        sys.exit(0)
     root = tk.Tk()
     App(root)
     root.mainloop()

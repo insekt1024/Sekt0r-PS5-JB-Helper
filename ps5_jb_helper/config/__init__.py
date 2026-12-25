@@ -129,6 +129,7 @@ CONFIG_SCHEMA = {
             "properties": {
                 "enabled": {"type": "boolean"},
                 "check_on_start": {"type": "boolean"},
+                "apply": {"type": "boolean"},
                 "repos": {
                     "type": "object",
                     "properties": {
@@ -321,6 +322,7 @@ DEFAULT_CONFIG = {
     "auto_update": {
         "enabled": True,
         "check_on_start": True,
+        "apply": False,
         "repos": {
             "webkit_autoloader": "itsPLK/ps5-webkit-autoloader",
             "ftpsrv": "ps5-payload-dev/ftpsrv",

@@ -10,6 +10,7 @@ from ps5_jb_helper.utils import setup_logging, verify_www, compute_required_file
 from ps5_jb_helper.orchestrator import download_all
 from ps5_jb_helper.selftest import self_test, run_self_test
 from ps5_jb_helper.i18n import I18n, create_i18n
+from ps5_jb_helper.dependency_updater import check_all_deps, DepChange, UpdateReport
 
 # Constants (computed from config)
 from pathlib import Path
@@ -56,6 +57,7 @@ __all__ = [
     "download_all",
     "self_test", "run_self_test",
     "I18n", "create_i18n",
+    "check_all_deps", "DepChange", "UpdateReport",
     "BASE", "WWW", "ASSETS", "MANIFEST", "LOG_FILE",
     "EXPLOIT_REPO", "EXPLOIT_REF", "FTPSRV_SHA256",
     "REQUIRED_FILES",
