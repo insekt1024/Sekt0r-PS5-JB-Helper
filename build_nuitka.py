@@ -29,7 +29,7 @@ def build():
                 "--include-data-dir=ps5_jb_helper/i18n=ps5_jb_helper/i18n",
                 # Data files to bundle
                 "--include-data-file=config.json=config.json",
-                "--include-data-dir=assets=assets",
+                # (assets/ is created at runtime by ensure_cert; nothing to pre-bundle)
                 # Optimizations (NO --lto=yes: Zig backend long-double math link errors)
                 "--remove-output",
                 # Output
