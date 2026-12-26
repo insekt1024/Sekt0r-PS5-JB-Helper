@@ -27,7 +27,7 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QByteArray, QTimer, Qt, QPropertyAnimation, QEasingCurve, QRect
-from PySide6.QtGui import QClipboard, QFont, QIcon, QColor
+from PySide6.QtGui import QClipboard, QFont, QIcon, QColor, QGraphicsOpacityEffect
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -252,7 +252,6 @@ class _Toast(QFrame):
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.timeout.connect(self._fade_out)
-        self._timer.start(3500)
 
     def _fade_out(self) -> None:
         rect = self.geometry()
@@ -288,6 +287,8 @@ class AppWindow(QWidget):
         self._build()
         self.setAcceptDrops(True)
 
+        self._page_anim = None
+        self._toast_anim = None
         self._drain_timer = QTimer(self)
         self._drain_timer.timeout.connect(self._drain)
         self._drain_timer.start(100)
@@ -303,6 +304,9 @@ class AppWindow(QWidget):
         self.refresh_queue()
         self.refresh_console_status()
         self.logger.info(f"{APP_NAME} v{APP_VER} — {self.t('exit_hint')}")
+        # Auto-check for dependency updates on startup (opt-in via config)
+        if CFG.get("auto_update", {}).get("check_on_start"):
+            QTimer.singleShot(1000, self.on_check_updates)
 
     # -- i18n / helpers ------------------------------------------------------
 
@@ -317,9 +321,7 @@ class AppWindow(QWidget):
     def _notify(self, message: str, level: str = "info") -> None:
         toast = _Toast(self, message, level)
         toast.setFixedWidth(420)
-        rect = self.geometry()
-        toast.move(rect.width() - 440, rect.height() - 80)
-        toast.show()
+        self._toast_appear(toast)
 
     def _confirm(self, title: str, message: str) -> bool:
         dlg = QMessageBox(self)
@@ -329,6 +331,57 @@ class AppWindow(QWidget):
         dlg.setDefaultButton(QMessageBox.No)
         dlg.setIcon(QMessageBox.Question)
         return dlg.exec() == QMessageBox.Yes
+
+    # -- animations -----------------------------------------------------------
+
+    def _fade_in(self, widget: QWidget, duration: int = 220) -> None:
+        """Fade a widget in with an opacity animation."""
+        effect = QGraphicsOpacityEffect(widget)
+        widget.setGraphicsEffect(effect)
+        anim = QPropertyAnimation(effect, b"opacity", widget)
+        anim.setDuration(duration)
+        anim.setStartValue(0.0)
+        anim.setEndValue(1.0)
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.finished.connect(lambda: widget.setGraphicsEffect(None))
+        self._page_anim = anim  # keep reference alive
+        anim.start()
+
+    def _toast_appear(self, toast: _Toast) -> None:
+        """Slide a toast up into view, then let its own timer fade it out."""
+        rect = self.geometry()
+        tw, th = toast.width(), toast.height()
+        toast.move(rect.width() - tw - 20, rect.height())
+        toast.show()
+        anim = QPropertyAnimation(toast, b"geometry", toast)
+        anim.setDuration(220)
+        anim.setStartValue(QRect(rect.width() - tw - 20, rect.height(), tw, th))
+        anim.setEndValue(QRect(rect.width() - tw - 20, rect.height() - th - 16, tw, th))
+        anim.setEasingCurve(QEasingCurve.OutCubic)
+        anim.finished.connect(lambda: toast._timer.start(3500))
+        self._toast_anim = anim  # keep reference alive
+        anim.start()
+
+    def _show_page(self, page: QWidget) -> None:
+        """Switch stacked page with a fade transition and refresh header text."""
+        self.stack.setCurrentWidget(page)
+        title_map = {
+            self.page_dashboard: ("title", None),
+            self.page_download: ("download", None),
+            self.page_server: ("server_title", None),
+            self.page_payloads: ("payloads_title", None),
+            self.page_system: ("system", None),
+            self.page_settings: ("settings_title", None),
+        }
+        title_key, kw = title_map.get(page, ("title", None))
+        self.lbl_title.setText(self.t(title_key, **(kw or {})))
+        self.lbl_sub.setText(self.t("subtitle", version=APP_VER))
+        self._fade_in(page, 220)
+        # Update nav button checked state
+        for btn, p in zip(self.nav_buttons, (self.page_dashboard, self.page_download,
+                                             self.page_server, self.page_payloads,
+                                             self.page_system, self.page_settings)):
+            btn.setChecked(p is page)
 
     def _restore_geometry(self) -> None:
         """Restore saved window geometry (Qt base64 or tkinter "WxH+X+Y")."""
@@ -419,7 +472,7 @@ class AppWindow(QWidget):
             btn = QPushButton(f"  {label}")
             btn.setObjectName("NavBtn")
             btn.setCheckable(True)
-            btn.clicked.connect(lambda _=False, p=page: self.stack.setCurrentWidget(p))
+            btn.clicked.connect(lambda _=False, p=page: self._show_page(p))
             self.nav_buttons.append(btn)
             sbar.addWidget(btn)
         self.nav_buttons[0].setChecked(True)

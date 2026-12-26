@@ -14,19 +14,32 @@ class I18n:
         self._load(self.lang)
 
     def _load(self, lang: str) -> None:
-        """Load strings for a language."""
-        lang_file = self.base_path / f"{lang}.json"
-        if lang_file.is_file():
-            with lang_file.open("r", encoding="utf-8") as f:
-                self._strings = json.load(f)
-        else:
-            # Fallback to English
-            en_file = self.base_path / "en.json"
-            if en_file.is_file():
-                with en_file.open("r", encoding="utf-8") as f:
+        """Load strings for a language, trying multiple paths (dev + frozen)."""
+        import sys as _sys
+
+        candidates: list[Path] = [
+            self.base_path / f"{lang}.json",
+            self.base_path / "en.json",
+        ]
+        if getattr(_sys, "frozen", False):
+            meipass = getattr(_sys, "_MEIPASS", None)
+            if meipass:
+                meipass = Path(meipass)
+                candidates.extend([
+                    meipass / f"{lang}.json",
+                    meipass / "en.json",
+                    meipass / self.base_path.name / f"{lang}.json",
+                    meipass / self.base_path.name / "en.json",
+                    meipass / "ps5_jb_helper" / "i18n" / f"{lang}.json",
+                    meipass / "ps5_jb_helper" / "i18n" / "en.json",
+                ])
+
+        for candidate in candidates:
+            if candidate.is_file():
+                with candidate.open("r", encoding="utf-8") as f:
                     self._strings = json.load(f)
-            else:
-                self._strings = {}
+                return
+        self._strings = {}
 
     def set_lang(self, lang: str) -> None:
         """Change language and reload strings."""
