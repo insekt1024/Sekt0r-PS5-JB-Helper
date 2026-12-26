@@ -27,7 +27,8 @@ from pathlib import Path
 from typing import Optional
 
 from PySide6.QtCore import QByteArray, QTimer, Qt, QPropertyAnimation, QEasingCurve, QRect
-from PySide6.QtGui import QClipboard, QFont, QIcon, QColor, QGraphicsOpacityEffect
+from PySide6.QtGui import QClipboard, QFont, QIcon, QColor
+from PySide6.QtWidgets import QGraphicsOpacityEffect
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
