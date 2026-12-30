@@ -761,6 +761,33 @@ class AppWindow(QWidget):
         row1.addStretch()
         cl.addLayout(row1)
 
+        # Exploit + firmware selectors (PS5)
+        ex_row = QHBoxLayout()
+        self.lbl_exploit = QLabel(self.t("exploit_select"))
+        ex_row.addWidget(self.lbl_exploit)
+        self.cmb_exploit = QComboBox()
+        self.cmb_exploit.addItems(["webkit_autoloader", "elnino"])
+        self.cmb_exploit.setItemText(0, self.t("exploit_webkit"))
+        self.cmb_exploit.setItemText(1, self.t("exploit_elnino"))
+        self.cmb_exploit.setCurrentText("elnino" if CFG["firmware"].get("max_version", "13.60").startswith("14.") else "webkit_autoloader")
+        self.cmb_exploit.currentTextChanged.connect(self.on_exploit_changed)
+        ex_row.addWidget(self.cmb_exploit)
+        self.lbl_firmware = QLabel(self.t("firmware_select"))
+        ex_row.addWidget(self.lbl_firmware)
+        self.cmb_firmware = QComboBox()
+        supported = CFG.get("firmware", {}).get("supported", [])
+        for fw in supported:
+            self.cmb_firmware.addItem(fw)
+        cur_fw = str(CFG.get("firmware", {}).get("target_firmware", supported[-1] if supported else "13.60"))
+        if cur_fw in supported:
+            self.cmb_firmware.setCurrentText(cur_fw)
+        else:
+            self.cmb_firmware.setCurrentIndex(self.cmb_firmware.count() - 1)
+        self.cmb_firmware.currentTextChanged.connect(self.on_firmware_changed)
+        ex_row.addWidget(self.cmb_firmware)
+        ex_row.addStretch()
+        cl.addLayout(ex_row)
+
         helpers = QHBoxLayout()
         helpers.setSpacing(8)
         self.btn_static = QPushButton(self.t("static_ip"))
@@ -1021,7 +1048,8 @@ class AppWindow(QWidget):
                 def prog(done: int, total: int) -> None:
                     self.q.put(("progress", done, total))
 
-                download_all(self.www, self.log, progress=prog, config=CFG)
+                fw = self.cmb_firmware.currentText() if hasattr(self, "cmb_firmware") else None
+                download_all(self.www, self.log, progress=prog, config=CFG, firmware=fw)
                 self.q.put(("progress_stop",))
                 self.q.put(("log", self.t("dl_ok")))
                 self.q.put(("files_ok",))
@@ -1364,6 +1392,30 @@ class AppWindow(QWidget):
         CFG["payloads"]["method"] = method
         save_config(CFG, CONFIG_FILE)
         self.q.put(("log", f"{active_console(CFG)['name'].upper()} system method: {method}"))
+
+    def on_exploit_changed(self, label: str) -> None:
+        exploit = "elnino" if label == self.t("exploit_elnino") else "webkit_autoloader"
+        CFG["payloads"]["method"] = exploit
+        CFG["firmware"]["target_exploit"] = exploit
+        save_config(CFG, CONFIG_FILE)
+        self.q.put(("log", f"PS5 exploit: {exploit} ({label})"))
+
+    def on_firmware_changed(self, fw: str) -> None:
+        CFG.setdefault("firmware", {})["target_firmware"] = fw
+        save_config(CFG, CONFIG_FILE)
+        # Auto-switch exploit: 14.XX → ElNino, else WebKit autoloader.
+        if str(fw).startswith("14."):
+            self.cmb_exploit.setCurrentText(self.t("exploit_elnino"))
+            CFG["payloads"]["method"] = "elnino"
+            CFG["firmware"]["target_exploit"] = "elnino"
+            save_config(CFG, CONFIG_FILE)
+            self.q.put(("log", f"Firmware {fw} → ElNino exploit selected."))
+        else:
+            self.cmb_exploit.setCurrentText(self.t("exploit_webkit"))
+            CFG["payloads"]["method"] = "webkit_autoloader"
+            CFG["firmware"]["target_exploit"] = "webkit_autoloader"
+            save_config(CFG, CONFIG_FILE)
+        self.refresh_console_status()
 
     def refresh_queue(self) -> None:
         mgr = PayloadManager(self.www, log=self.logger)

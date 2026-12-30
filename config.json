@@ -11,9 +11,13 @@
     "overlay_repo": "ThatRetiredDude/ps5-relapse-selfhost",
     "overlay_branch": "main",
     "exploit_repo": "itsPLK/ps5-webkit-autoloader",
-    "exploit_ref": "v0.8.4",
-    "host_asset_url": "https://github.com/itsPLK/ps5-webkit-autoloader/releases/download/v0.8.4/webkit-autoloader-host_v0.8.4.py",
-    "host_asset_sha256": "753f01f0092542078d8285d80b0c70fdf8b11d80ec6e982358d146e16bb5b108",
+    "exploit_ref": "v0.9.0",
+    "host_asset_url": "https://github.com/itsPLK/ps5-webkit-autoloader/releases/download/v0.9.0/webkit-autoloader-host_v0.9.0.py",
+    "host_asset_sha256": "bd0826e3fc5e60ba96d5119a27bab6ce1c4e9985b37d5712c755d40598d2d9d0",
+    "elnino_repo": "BreadJS/elnino",
+    "elnino_ref": "main",
+    "elnino_asset_url": "https://codeload.github.com/BreadJS/elnino/zip/refs/heads/main",
+    "elnino_asset_sha256": "",
     "legacy_fallback": {
       "host_repo": "arg0WAK/WAK1360-Relapse",
       "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d"
@@ -57,7 +61,7 @@
   },
   "payloads": {
     "max_upload_mb": 64,
-    "autoload_elf": "webkit-autoloader-installer_v0.8.4.elf",
+    "autoload_elf": "webkit-autoloader-installer_v0.9.0.elf",
     "auto_install": true,
     "method": "webkit_autoloader",
     "required": [
@@ -78,8 +82,8 @@
         "group": "optional"
       },
       "pldmngr.elf": {
-        "url": null,
-        "sha256": null,
+        "url": "https://raw.githubusercontent.com/nexgen999/PS5_Payload_Manager_Updater/main/ps5_hen_loader/pldmgr_v0.3.1.elf",
+        "sha256": "518740adbacccb9094fadb07dd424c53ee290f38306449ccc9d6957fdf813c0b",
         "group": "optional"
       },
       "goldhen.bin": {
@@ -176,7 +180,7 @@
   },
   "firmware": {
     "min_version": "3.00",
-    "max_version": "13.60",
+    "max_version": "14.99",
     "exploit_map": {
       "default": "relapse",
       "outside_range": "relapse",
@@ -185,6 +189,11 @@
         "max": "12.00",
         "online": "relapse",
         "offline": "poops"
+      },
+      "elnino": {
+        "min": "14.00",
+        "max": "14.99",
+        "exploit": "elnino"
       }
     },
     "supported": [
@@ -267,7 +276,14 @@
       "13.40",
       "13.42",
       "13.50",
-      "13.60"
+      "13.60",
+      "14.00",
+      "14.01",
+      "14.10",
+      "14.20",
+      "14.30",
+      "14.40",
+      "14.42"
     ]
   },
   "download": {
@@ -279,6 +295,7 @@
   "auto_update": {
     "enabled": true,
     "check_on_start": true,
+    "apply": true,
     "repos": {
       "webkit_autoloader": "itsPLK/ps5-webkit-autoloader",
       "ftpsrv": "ps5-payload-dev/ftpsrv"

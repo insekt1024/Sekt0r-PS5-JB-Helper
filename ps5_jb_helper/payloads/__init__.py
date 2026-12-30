@@ -67,11 +67,14 @@ PS5_METHODS = {
     "webkit_autoloader": {"label": "webkit_autoloader", "glob": "*-installer*.elf"},
     "elfldr": {"label": "elfldr", "glob": "shared/elfldr*.elf"},
     "ftpsrv": {"label": "ftpsrv", "path": "payloads/ftpsrv-ps5.elf"},
+    "elnino": {"label": "elnino", "glob": "elfldr*.elf"},
 }
 
 # PS4 system methods. GoldHEN is the stable Wobkot-derived PS4 payload.
 PS4_METHODS = {
-    "goldhen": {"label": "goldhen", "glob": "**/goldhen*.bin"},
+    "goldhen": {"label": "GoldHEN", "glob": "**/goldhen*.bin"},
+    "ps4debug": {"label": "PS4debug", "glob": "**/ps4debug*.bin"},
+    "stabled_exploit": {"label": "Stable Exploit 13.xx", "glob": "**/*stable*13*.bin"},
 }
 
 

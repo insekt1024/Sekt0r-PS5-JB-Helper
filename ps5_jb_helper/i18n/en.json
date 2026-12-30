@@ -118,5 +118,16 @@
   "export_usb": "Export to USB",
   "usb_export_ok": "Exported {count} file(s) to {path}",
   "usb_export_fail": "USB export failed: {err}",
-  "console_switched": "Console switched to {name} — serve tree {www}"
+  "console_switched": "Console switched to {name} — serve tree {www}",
+  "console_select": "Select console:",
+  "exploit_select": "Select exploit:",
+  "exploit_webkit": "WebKit autoloader (PS5 3.00–13.60)",
+  "exploit_elnino": "ElNino self-host (PS5 14.XX, incl. 14.42)",
+  "firmware_select": "Select PS5 firmware:",
+  "firmware_14xx": "14.XX (ElNino)",
+  "download_elnino": "Downloading ElNino host ({tag}) …",
+  "payload_pldmngr": "pldmngr.elf",
+  "payload_pldmngr_desc": "PS5 payload manager — download latest from GitHub",
+  "fetch_latest": "Fetch latest payloads",
+  "fw_14xx_warn": "PS5 14.XX (14.42) requires ElNino self-hosting. Configure elnino_repo/elnino_asset_url in config.json"
 }

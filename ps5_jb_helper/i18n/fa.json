@@ -118,5 +118,16 @@
   "export_usb": "خروجی به USB",
   "usb_export_ok": "{count} فایل به {path} صادر شد",
   "usb_export_fail": "خروجی USB ناموفق: {err}",
-  "console_switched": "کنسول به {name} تغییر کرد — مسیر سرو {www}"
+  "console_switched": "کنسول به {name} تغییر کرد — مسیر سرو {www}",
+  "console_select": "انتخاب کنسول:",
+  "exploit_select": "انتخاب اکسپلویت:",
+  "exploit_webkit": "وبکیت اتولودر (PS5 ۳٫۰۰–۱۳٫۶۰)",
+  "exploit_elnino": "ElNino میزبانیٔ خود (PS5 ۱۴٫XX، شامل ۱۴٫۴۲)",
+  "firmware_select": "انتخاب فریمور PS5:",
+  "firmware_14xx": "۱۴٫XX (ElNino)",
+  "download_elnino": "در حال دریافت میزبان ElNino ({tag}) …",
+  "payload_pldmngr": "pldmngr.elf",
+  "payload_pldmngr_desc": "پی‌لود مدیریت PS5 — دریافت آخرین نسخه از GitHub",
+  "fetch_latest": "دریافت آخرین پی‌لودها",
+  "fw_14xx_warn": "PS5 ۱۴٫XX (۱۴٫۴۲) نیازمند میزبانیٔ خود ElNino است. elnino_repo/elnino_asset_url را در config.json تنظیم کنید."
 }

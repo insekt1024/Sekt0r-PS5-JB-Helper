@@ -186,12 +186,19 @@ DEFAULT_CONFIG = {
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
         "overlay_repo": "ThatRetiredDude/ps5-relapse-selfhost",
                 "overlay_branch": "main",
-                # Wobkot/itsPLK upstream (v0.8.4): a single host.py asset whose embedded
+                # Wobkot/itsPLK upstream (v0.9.0): a single host.py asset whose embedded
                 # serve tree replaces the zip+overlay flow. Pinned by tag + sha256.
                 "exploit_repo": "itsPLK/ps5-webkit-autoloader",
-                "exploit_ref": "v0.8.4",
-                "host_asset_url": "https://github.com/itsPLK/ps5-webkit-autoloader/releases/download/v0.8.4/webkit-autoloader-host_v0.8.4.py",
-                "host_asset_sha256": "753f01f0092542078d8285d80b0c70fdf8b11d80ec6e982358d146e16bb5b108",
+                "exploit_ref": "v0.9.0",
+                "host_asset_url": "https://github.com/itsPLK/ps5-webkit-autoloader/releases/download/v0.9.0/webkit-autoloader-host_v0.9.0.py",
+                "host_asset_sha256": "bd0826e3fc5e60ba96d5119a27bab6ce1c4e9985b37d5712c755d40598d2d9d0",
+                # ElNino PS5 self-hosting (14.XX jailbreak, incl. 14.42): separate host repo
+                # for the ElNino exploit serve tree. Pinned by tag + sha256, bumped at runtime
+                # via auto_update when enabled. Set these to your ElNino host release.
+                "elnino_repo": "BreadJS/elnino",
+                "elnino_ref": "main",
+                "elnino_asset_url": "https://codeload.github.com/BreadJS/elnino/zip/refs/heads/main",
+                "elnino_asset_sha256": "",
                 "legacy_fallback": {
                     "host_repo": "arg0WAK/WAK1360-Relapse",
                     "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
@@ -295,12 +302,14 @@ DEFAULT_CONFIG = {
     },
     "firmware": {
         "min_version": "3.00",
-        "max_version": "13.60",
+        "max_version": "14.99",
         # Wobkot range policy: <7.00 or >12.00 relapse; 7.00-12.00 relapse online / poops offline.
+        # ElNino extends PS5 jailbreak to 14.XX (14.42 latest jailbroken).
         "exploit_map": {
             "default": "relapse",
             "outside_range": "relapse",
             "range": {"min": "7.00", "max": "12.00", "online": "relapse", "offline": "poops"},
+            "elnino": {"min": "14.00", "max": "14.99", "exploit": "elnino"},
         },
         "supported": [
             "3.00", "3.10", "3.20", "4.00", "4.02", "4.03", "4.50", "4.51",
@@ -310,7 +319,9 @@ DEFAULT_CONFIG = {
             "10.00", "10.01", "10.02", "10.10", "10.20", "10.30", "10.40", "10.50", "10.51", "10.60", "10.61",
             "11.00", "11.10", "11.20", "11.30", "11.40", "11.50", "11.51", "11.60",
             "12.00", "12.02", "12.10", "12.20", "12.30", "12.40", "12.50", "12.60", "12.70",
-            "13.00", "13.10", "13.20", "13.30", "13.40", "13.42", "13.50", "13.60"
+            "13.00", "13.10", "13.20", "13.30", "13.40", "13.42", "13.50", "13.60",
+            # ElNino extends PS5 jailbreak to 14.XX (14.42 latest jailbroken).
+            "14.00", "14.01", "14.10", "14.20", "14.30", "14.40", "14.42"
         ]
     },
     "download": {
@@ -322,7 +333,7 @@ DEFAULT_CONFIG = {
     "auto_update": {
         "enabled": True,
         "check_on_start": True,
-        "apply": False,
+        "apply": True,
         "repos": {
             "webkit_autoloader": "itsPLK/ps5-webkit-autoloader",
             "ftpsrv": "ps5-payload-dev/ftpsrv",

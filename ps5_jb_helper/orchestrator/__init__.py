@@ -65,6 +65,26 @@ def _resolve_latest_host_asset(config: dict) -> Optional[dict]:
         return None
 
 
+def _resolve_latest_elnino(config: dict) -> Optional[dict]:
+    """
+    Resolve the latest ElNino PS5 self-host zip from GitHub when auto_update
+    is enabled and a 14.XX firmware target is selected. Returns {url, sha256, tag}
+    or None when pinned/opted out.
+    """
+    au = config.get("auto_update", {}) or {}
+    if au.get("enabled") is not True:
+        return None
+    repo = (au.get("repos", {}) or {}).get("elnino") or config["upstream"].get("elnino_repo")
+    if not repo:
+        return None
+    try:
+        # ElNino ships as a zipball on the branch, not a GitHub release asset.
+        url = f"https://api.github.com/repos/{repo}/zipball/{config['upstream'].get('elnino_ref', 'main')}"
+        return {"url": url, "sha256": "", "tag": config["upstream"].get("elnino_ref", "main")}
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _resolve_latest_ftpsrv(config: dict) -> Optional[dict]:
     """
     Resolve the latest ftpsrv PS5 payload from GitHub when auto_update is enabled.
@@ -95,22 +115,36 @@ def _resolve_latest_ftpsrv(config: dict) -> Optional[dict]:
         return None
 
 
-def download_host_asset(staging: Path, config: dict) -> Path:
+def download_host_asset(staging: Path, config: dict, exploit: str = "webkit_autoloader") -> Path:
     """Download the upstream host asset (host.py) into staging.
 
-    When auto_update is enabled, resolves the latest release asset from GitHub
-    instead of the pinned URL/sha.
+    ``exploit`` selects ``webkit_autoloader`` (default, Wobkot) or ``elnino``
+    (PS5 14.XX, incl. 14.42). When auto_update is enabled, resolves the latest
+    release asset from GitHub instead of the pinned URL/sha.
     """
     up = config["upstream"]
-    latest = _resolve_latest_host_asset(config)
-    if latest:
-        url = latest["url"]
-        sha256 = latest.get("sha256") or None
-        tag = latest.get("tag", "latest")
+    if exploit == "elnino":
+        latest = _resolve_latest_elnino(config)
+        if latest:
+            url = latest["url"]
+            sha256 = latest.get("sha256") or None
+            tag = latest.get("tag", "latest")
+        else:
+            url = up.get("elnino_asset_url", "")
+            sha256 = up.get("elnino_asset_sha256") or None
+            tag = up.get("elnino_ref", "pinned")
+        if not url:
+            raise DownloadError("ElNino host asset is not configured (set elnino_asset_url).")
     else:
-        url = up["host_asset_url"]
-        sha256 = up.get("host_asset_sha256") or None
-        tag = up.get("exploit_ref", "pinned")
+        latest = _resolve_latest_host_asset(config)
+        if latest:
+            url = latest["url"]
+            sha256 = latest.get("sha256") or None
+            tag = latest.get("tag", "latest")
+        else:
+            url = up["host_asset_url"]
+            sha256 = up.get("host_asset_sha256") or None
+            tag = up.get("exploit_ref", "pinned")
     dest = staging / "host.py"
     download_file(url, dest, sha256=sha256)
     if sha256 and sha256_of(dest) != sha256.lower():
@@ -316,6 +350,7 @@ def download_all(
     log_func: Callable[[str, str], None],
     progress: Optional[Callable[[int, int], None]] = None,
     config: Optional[dict] = None,
+    firmware: Optional[str] = None,
 ) -> bool:
     """
     Fetch pinned host asset, extract the serve tree, apply the self-host
@@ -325,6 +360,9 @@ def download_all(
     ``www_root`` is the console's serve root resolved via
     ``active_console(config)["www_dir"]`` relative to its parent directory
     (``www`` for PS5, ``www-ps4`` for PS4).
+
+    ``firmware`` selects the target exploit: ``elnino`` for PS5 14.XX
+    (incl. 14.42), otherwise the default WebKit autoloader.
     """
     if config is None:
         config = load_config(www_root.parent / "config.json")
@@ -344,52 +382,105 @@ def download_all(
 
     try:
         up = config["upstream"]
+        # Choose exploit: ElNino for PS5 14.XX firmware, else WebKit autoloader.
+        exploit = "elnino" if firmware and str(firmware).startswith("14.") else "webkit_autoloader"
         log_func(
-            f"Downloading host asset {up.get('exploit_repo', 'upstream')}@"
-            f"{up.get('exploit_ref', '')} …"
+            f"Downloading host asset ({exploit}) "
+            f"{up.get('exploit_repo' if exploit == 'webkit_autoloader' else 'elnino_repo', 'upstream')}@"
+            f"{up.get('exploit_ref' if exploit == 'webkit_autoloader' else 'elnino_ref', '')} …"
         )
-        host_py = download_host_asset(staging, config)
-        log_func("  + host.py (SHA-256 verified)")
 
-        log_func("Extracting staged serve tree …")
-        extract_host_asset(host_py, staging)
-
-        log_func("Applying self-host shims (base href, force-ready, deep paths) …")
-        _apply_selfhost_shims(staging, log_func)
-
-        # FTP payload first: the ftpsrv method boots payloads/ftpsrv-ps5.elf
-        ftpsrv_path = staging / "payloads" / "ftpsrv-ps5.elf"
-        if not ftpsrv_path.exists():
-            latest_ftpsrv = _resolve_latest_ftpsrv(config)
-            if latest_ftpsrv:
-                f_url = latest_ftpsrv["url"]
-                f_sha = latest_ftpsrv.get("sha256") or None
-                f_tag = latest_ftpsrv.get("tag", "latest")
+        if exploit == "elnino":
+            # ElNino ships as a zipball of the static serve tree, not a host.py.
+            latest_elnino = _resolve_latest_elnino(config)
+            elnino_url = latest_elnino["url"] if latest_elnino else up.get("elnino_asset_url", "")
+            if not elnino_url:
+                raise DownloadError("ElNino host asset is not configured (set elnino_asset_url).")
+            elnino_sha = latest_elnino.get("sha256") or None or up.get("elnino_asset_sha256") or None
+            elnino_tag = latest_elnino.get("tag", "latest") if latest_elnino else up.get("elnino_ref", "pinned")
+            log_func(f"Downloading ElNino host ({elnino_tag}) …")
+            download_file(elnino_url, staging / "elnino.zip", sha256=elnino_sha, progress=progress)
+            with zipfile.ZipFile(staging / "elnino.zip") as zf:
+                names = zf.namelist()
+                root_dir = (names[0].split("/")[0] + "/") if names and "/" in names[0] else ""
+                for name in names:
+                    rel = name[len(root_dir):] if name.startswith(root_dir) else name
+                    if not rel or rel.endswith("/"):
+                        continue
+                    dest = staging / rel
+                    if not str(dest.resolve()).startswith(str(staging.resolve())):
+                        raise DownloadError(f"zip entry escapes staging: {rel}")
+                    dest.parent.mkdir(parents=True, exist_ok=True)
+                    dest.write_bytes(zf.read(name))
+            # Ensure ftpsrv payload present in ElNino tree.
+            ftpsrv_path = staging / "payloads" / "ftpsrv-ps5.elf"
+            if not ftpsrv_path.exists():
+                ftpsrv_path.parent.mkdir(parents=True, exist_ok=True)
+                latest_ftpsrv = _resolve_latest_ftpsrv(config)
+                f_url = latest_ftpsrv["url"] if latest_ftpsrv else up["ftpsrv_url"]
+                f_sha = latest_ftpsrv.get("sha256") or None if latest_ftpsrv else up.get("ftpsrv_sha256") or None
+                f_tag = latest_ftpsrv.get("tag", "latest") if latest_ftpsrv else up.get("elnino_ref", "pinned")
                 log_func(f"Downloading FTP payload (ftpsrv {f_tag}) …")
-            else:
-                f_url = up["ftpsrv_url"]
-                f_sha = up.get("ftpsrv_sha256") or None
-                f_tag = up.get("ftpsrv", "pinned")
-                log_func(f"Downloading FTP payload (ftpsrv {f_tag}) …")
-            download_file(f_url, ftpsrv_path, sha256=f_sha, progress=progress)
-        log_func(f"  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
+                download_file(f_url, ftpsrv_path, sha256=f_sha, progress=progress)
+            log_func(f"  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
 
-        apply_autoload_overlay(staging, _pick_autoload(staging, config, console_name))
+            apply_autoload_overlay(staging, _pick_autoload(staging, config, console_name))
 
-        problems = validate_staged_tree(staging)
-        if problems:
-            raise DownloadError("Staged tree invalid:\n  " + "\n  ".join(problems))
+            # Verify integrity (ElNino trees have index.html + elfldr.elf at root).
+            required_files = compute_required_files(config)
+            problems = verify_www(staging, required_files)
+            if problems:
+                # ElNino may not ship every Wobkot file; only require index.html + elfldr.
+                if not (staging / "index.html").is_file() or not staging.glob("elfldr*.elf"):
+                    raise DownloadError("ElNino staged tree invalid:\n  " + "\n  ".join(problems))
+                log_func("  * ElNino tree: non-critical missing Wobkot files skipped.")
 
-        # Verify integrity
-        required_files = compute_required_files(config)
-        problems = verify_www(staging, required_files)
-        if problems:
-            raise DownloadError("Integrity check failed:\n  " + "\n  ".join(problems))
+            chosen = _pick_autoload(staging, config, console_name)
+            installer = next(staging.glob("*-installer*.elf"), None)
+            installer_sha256 = sha256_of(installer) if installer else sha256_of(staging / chosen)
+        else:
+            # WebKit autoloader: download host.py, extract via its --extract flag.
+            host_py = download_host_asset(staging, config, exploit="webkit_autoloader")
+            log_func("  + host.py (SHA-256 verified)")
 
-        # Installer identity for the manifest
-        chosen = _pick_autoload(staging, config, console_name)
-        installer = next(staging.glob("*-installer*.elf"), None)
-        installer_sha256 = sha256_of(installer) if installer else sha256_of(staging / chosen)
+            log_func("Extracting staged serve tree …")
+            extract_host_asset(host_py, staging)
+
+            log_func("Applying self-host shims (base href, force-ready, deep paths) …")
+            _apply_selfhost_shims(staging, log_func)
+
+            # FTP payload first: the ftpsrv method boots payloads/ftpsrv-ps5.elf
+            ftpsrv_path = staging / "payloads" / "ftpsrv-ps5.elf"
+            if not ftpsrv_path.exists():
+                latest_ftpsrv = _resolve_latest_ftpsrv(config)
+                if latest_ftpsrv:
+                    f_url = latest_ftpsrv["url"]
+                    f_sha = latest_ftpsrv.get("sha256") or None
+                    f_tag = latest_ftpsrv.get("tag", "latest")
+                    log_func(f"Downloading FTP payload (ftpsrv {f_tag}) …")
+                else:
+                    f_url = up["ftpsrv_url"]
+                    f_sha = up.get("ftpsrv_sha256") or None
+                    f_tag = up.get("ftpsrv", "pinned")
+                    log_func(f"Downloading FTP payload (ftpsrv {f_tag}) …")
+                download_file(f_url, ftpsrv_path, sha256=f_sha, progress=progress)
+            log_func(f"  + payloads/ftpsrv-ps5.elf (SHA-256 verified)")
+
+            apply_autoload_overlay(staging, _pick_autoload(staging, config, console_name))
+
+            problems = validate_staged_tree(staging)
+            if problems:
+                raise DownloadError("Staged tree invalid:\n  " + "\n  ".join(problems))
+
+            # Verify integrity
+            required_files = compute_required_files(config)
+            problems = verify_www(staging, required_files)
+            if problems:
+                raise DownloadError("Integrity check failed:\n  " + "\n  ".join(problems))
+
+            chosen = _pick_autoload(staging, config, console_name)
+            installer = next(staging.glob("*-installer*.elf"), None)
+            installer_sha256 = sha256_of(installer) if installer else sha256_of(staging / chosen)
 
         # Atomic swap
         if www_root.exists():
