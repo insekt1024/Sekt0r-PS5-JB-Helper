@@ -108,15 +108,16 @@ def port_owner(port: int) -> str:
         return ""
 
     try:
-        out = subprocess.run(
-            ["netstat", "-ano", "-p", "UDP"],
-            capture_output=True, text=True, timeout=10
-        ).stdout
         pids = set()
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) >= 4 and parts[0].upper() == "UDP" and parts[1].endswith(f":{port}"):
-                pids.add(parts[-1])
+        for proto in ("UDP", "TCP"):
+            out = subprocess.run(
+                ["netstat", "-ano", "-p", proto],
+                capture_output=True, text=True, timeout=10
+            ).stdout
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 4 and parts[0].upper() == proto and parts[1].endswith(f":{port}"):
+                    pids.add(parts[-1])
         names = []
         for pid in pids:
             t = subprocess.run(

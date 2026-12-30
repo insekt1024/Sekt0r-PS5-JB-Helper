@@ -435,7 +435,12 @@ def download_all(
 
             chosen = _pick_autoload(staging, config, console_name)
             installer = next(staging.glob("*-installer*.elf"), None)
-            installer_sha256 = sha256_of(installer) if installer else sha256_of(staging / chosen)
+            if installer:
+                installer_sha256 = sha256_of(installer)
+            elif (staging / chosen).is_file():
+                installer_sha256 = sha256_of(staging / chosen)
+            else:
+                installer_sha256 = ""
         else:
             # WebKit autoloader: download host.py, extract via its --extract flag.
             host_py = download_host_asset(staging, config, exploit="webkit_autoloader")

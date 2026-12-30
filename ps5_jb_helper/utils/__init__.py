@@ -111,7 +111,12 @@ def verify_www(www_root: Path, required_files: List[str]) -> List[str]:
 
 
 def compute_required_files(config: Dict[str, Any]) -> List[str]:
-    """Compute required files list from config (PS5 autoloader or PS4 host tree)."""
+    """Compute required files list from config (PS5 autoloader or PS4 host tree).
+
+    Loader binaries (elfldr/kexp) are resolved by glob since their filenames
+    embed upstream version hashes that change per release — pinning a literal
+    name here would fail integrity checks after every upstream bump.
+    """
     if config.get("console", {}).get("selected") == "ps4":
         p4 = config.get("console", {}).get("ps4", {}) or {}
         return ["index.html"] + [f"{d}/index.html" for d in p4.get("fw_dirs", [])]
@@ -123,8 +128,6 @@ def compute_required_files(config: Dict[str, Any]) -> List[str]:
         "src/firmware.js",
         "assets/index.css",
         "payloads/payloads.json",
-        "shared/elfldr-ps5-v0.27-b57d0e9.elf",
-        "shared/kexp-v0.8-24cf6e5.bin",
         "src/wobkot_adapter.js",
     ]
     required.extend(f"payloads/{p}" for p in config.get("payloads", {}).get("required", []))

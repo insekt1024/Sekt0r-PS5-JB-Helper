@@ -1,7 +1,9 @@
 """Download module for PS5 Jailbreak Helper."""
 import hashlib
 import json
+import os
 import shutil
+import threading
 import urllib.error
 import urllib.request
 import zipfile
@@ -51,7 +53,9 @@ def download_file(
     """
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
-    tmp = dest.with_suffix(dest.suffix + ".part")
+    # Unique temp name so parallel downloads to the same dir (same basename)
+    # never clobber each other's .part file.
+    tmp = dest.with_name(f"{dest.name}.part-{os.getpid()}-{threading.get_ident()}")
 
     last_error = None
 

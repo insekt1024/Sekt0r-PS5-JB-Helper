@@ -44,16 +44,33 @@ MIME_TYPES = {
 DEEP_ASSET_RE = re.compile(r"^/document/.+/(src|assets)/(.*)$", re.IGNORECASE)
 
 
-def exploit_for_firmware(fw: str) -> str:
+def _fw_key(fw: str) -> Tuple[int, ...]:
+    """Turn ``X.XX`` into a comparable tuple of ints."""
+    return tuple(int(p) for p in fw.split("."))
+
+
+def exploit_for_firmware(fw: str, online: bool = True) -> str:
     """Choose the exploit for a console firmware string ``X.XX``.
 
-    Outside the 7.00-12.00 window and on consoles assumed online ->
-    ``relapse``; ``poops`` is reserved for the offline variant.
-    ponytail: the offline branch (poops) is only wired when the caller
-    knows connectivity; upgrade path = pass a `online` flag here.
+    Policy mirrors ``config`` ``firmware.exploit_map``:
+    * below 7.00 or above 12.00 → ``relapse``
+    * 7.00–12.00 → ``relapse`` when online, ``poops`` when offline
+    * 14.00–14.99 → ``elnino`` (ElNino self-host, incl. 14.42)
+    * everything else → ``relapse`` fallback.
     """
-    in_range = "7.00" <= fw <= "12.00"
-    return "relapse" if in_range else "relapse"  # degenerate until offline flag exists
+    if not fw:
+        return "relapse"
+    try:
+        key = _fw_key(fw)
+    except ValueError:
+        return "relapse"
+    lo7, hi12 = _fw_key("7.00"), _fw_key("12.00")
+    lo14, hi14 = _fw_key("14.00"), _fw_key("14.99")
+    if lo14 <= key <= hi14:
+        return "elnino"
+    if lo7 <= key <= hi12:
+        return "relapse" if online else "poops"
+    return "relapse"
 
 
 def classify_console_request(path: str, headers: Dict[str, str]) -> Optional[Dict[str, str]]:

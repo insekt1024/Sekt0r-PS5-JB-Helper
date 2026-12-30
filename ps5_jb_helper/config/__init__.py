@@ -342,6 +342,7 @@ DEFAULT_CONFIG = {
         "repos": {
             "webkit_autoloader": "itsPLK/ps5-webkit-autoloader",
             "ftpsrv": "ps5-payload-dev/ftpsrv",
+            "elnino": "BreadJS/elnino",
         }
     },
     "gui": {

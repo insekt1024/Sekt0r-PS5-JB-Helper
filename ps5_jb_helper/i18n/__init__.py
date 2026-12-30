@@ -17,10 +17,14 @@ class I18n:
         """Load strings for a language, trying multiple paths (dev + frozen)."""
         import sys as _sys
 
-        candidates: list[Path] = [
-            self.base_path / f"{lang}.json",
-            self.base_path / "en.json",
-        ]
+        candidates: list[Path] = []
+
+        # Dev tree: <repo>/ps5_jb_helper/i18n/<lang>.json (base_path) then en.json fallback.
+        candidates.append(self.base_path / f"{lang}.json")
+        candidates.append(self.base_path / "en.json")
+
+        # Frozen onefile: Nuitka bundles i18n dir under _MEIPASS at the same
+        # relative layout. Try every plausible anchor so en.json always resolves.
         if getattr(_sys, "frozen", False):
             meipass = getattr(_sys, "_MEIPASS", None)
             if meipass:
@@ -32,13 +36,26 @@ class I18n:
                     meipass / self.base_path.name / "en.json",
                     meipass / "ps5_jb_helper" / "i18n" / f"{lang}.json",
                     meipass / "ps5_jb_helper" / "i18n" / "en.json",
+                    meipass / "i18n" / f"{lang}.json",
+                    meipass / "i18n" / "en.json",
+                    Path(_sys.executable).parent / f"{lang}.json",
+                    Path(_sys.executable).parent / "en.json",
+                    Path(_sys.executable).parent / "ps5_jb_helper" / "i18n" / f"{lang}.json",
+                    Path(_sys.executable).parent / "ps5_jb_helper" / "i18n" / "en.json",
                 ])
 
+        last_err: Optional[Exception] = None
         for candidate in candidates:
             if candidate.is_file():
-                with candidate.open("r", encoding="utf-8") as f:
-                    self._strings = json.load(f)
-                return
+                try:
+                    with candidate.open("r", encoding="utf-8") as f:
+                        self._strings = json.load(f)
+                    return
+                except Exception as e:  # noqa: BLE001
+                    last_err = e
+                    continue
+        if last_err is not None:
+            raise last_err
         self._strings = {}
 
     def t(self, key: str, **kwargs: Any) -> str:
