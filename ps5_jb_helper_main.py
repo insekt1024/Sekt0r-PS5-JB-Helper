@@ -97,7 +97,6 @@ class App:
     def __init__(self, root):
         self.tk, self.ttk = tk, ttk
         self.root = root
-        self.lang = "en"
         self.q = queue.Queue()
         self.servers = []
         self.busy = False
@@ -175,8 +174,6 @@ class App:
         self.lbl_title.pack(side="left")
         self.btn_theme = ttk.Button(head, text=self.t("theme"), width=10, command=self.toggle_theme)
         self.btn_theme.pack(side="right", padx=(0, 8))
-        self.btn_lang = ttk.Button(head, text=self.t("lang"), width=10, command=self.toggle_lang)
-        self.btn_lang.pack(side="right")
         self.lbl_sub = ttk.Label(head, text=self.t("subtitle", version=APP_VER), style="Dim.TLabel")
         self.lbl_sub.pack(side="left", padx=10)
 
@@ -259,33 +256,6 @@ class App:
 
         self.lbl_disc = ttk.Label(self.root, text=self.t("disclaimer"), style="Dim.TLabel", wraplength=820)
         self.lbl_disc.pack(fill="x", padx=14, pady=(0, 8))
-
-    def toggle_lang(self) -> None:
-        new_lang = self.i18n.toggle_lang()
-        self.lang = new_lang
-        fa = new_lang == "fa"
-        just = "right" if fa else "left"
-        self.root.title(self.t("title"))
-        self.lbl_title.configure(text=self.t("title"))
-        self.lbl_sub.configure(text=self.t("subtitle", version=APP_VER))
-        self.btn_lang.configure(text=self.t("lang"))
-        self.lbl_warn.configure(text=self.t("fw_warn"), justify=just, anchor="e" if fa else "w")
-        self.lbl_adapter.configure(text=self.t("adapter"))
-        self.btn_refresh.configure(text=self.t("refresh"))
-        self.lbl_dns_caption.configure(text=self.t("dns_label"), anchor="e" if fa else "w")
-        self.btn_copy.configure(text=self.t("copy"))
-        self.btn_dl.configure(text=self.t("download"))
-        self.btn_start.configure(text=self.t("start"))
-        self.btn_stop.configure(text=self.t("stop"))
-        self.btn_test.configure(text=self.t("verify"))
-        self.btn_static.configure(text=self.t("static_ip"))
-        self.btn_dhcp.configure(text=self.t("dhcp"))
-        self.btn_fw.configure(text=self.t("firewall"))
-        self.steps_frame.configure(text=self.t("steps_title"))
-        self.lbl_steps.configure(text=self.t("steps", ps5_ip=PS5_IP, static_mask=STATIC_MASK, static_ip=STATIC_IP),
-                                 justify=just, anchor="e" if fa else "w")
-        self.logf.configure(text=self.t("log"))
-        self.lbl_disc.configure(text=self.t("disclaimer"))
 
     def toggle_theme(self) -> None:
         """Toggle between dark and light theme."""

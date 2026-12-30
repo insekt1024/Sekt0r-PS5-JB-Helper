@@ -51,18 +51,18 @@ def test_config_roundtrip(tmp_path):
     assert loaded["upstream"]["host_repo"] == "itsPLK/ps5-webkit-autoloader"
 
 
-# --- autoloader upgrade (itsPLK/ps5-webkit-autoloader v0.8.4) ----------------
+# --- autoloader upgrade (itsPLK/ps5-webkit-autoloader v0.9.0) ----------------
 def test_default_config_autoloader_upstream_keys():
     up = DEFAULT_CONFIG["upstream"]
     assert up["exploit_repo"] == "itsPLK/ps5-webkit-autoloader"
-    assert up["exploit_ref"] == "v0.8.4"
+    assert up["exploit_ref"] == "v0.9.0"
     assert up["host_asset_url"] == (
         "https://github.com/itsPLK/ps5-webkit-autoloader/releases/download/"
-        "v0.8.4/webkit-autoloader-host_v0.8.4.py"
+        "v0.9.0/webkit-autoloader-host_v0.9.0.py"
     )
     assert re.fullmatch(r"[a-f0-9]{64}", up["host_asset_sha256"])
     assert up["host_asset_sha256"] == (
-        "753f01f0092542078d8285d80b0c70fdf8b11d80ec6e982358d146e16bb5b108"
+        "bd0826e3fc5e60ba96d5119a27bab6ce1c4e9985b37d5712c755d40598d2d9d0"
     )
     fb = up["legacy_fallback"]
     assert fb["host_repo"] == "arg0WAK/WAK1360-Relapse"
@@ -72,7 +72,7 @@ def test_default_config_autoloader_upstream_keys():
 def test_firmware_matrix_extended_to_wobkot_range():
     fw = DEFAULT_CONFIG["firmware"]
     assert fw["min_version"] == "3.00"
-    assert fw["max_version"] == "13.60"
+    assert fw["max_version"] == "14.99"
     assert "3.00" in fw["supported"]
     for low in ("3.10", "3.20", "4.00", "4.02", "4.03", "4.50", "4.51"):
         assert low in fw["supported"]
@@ -299,12 +299,6 @@ def test_gui_smoke():
         assert isinstance(a.interfaces, list)
         if a.interfaces:
             assert a.selected_ip()
-        a.toggle_lang()
-        root.update()
-        assert a.lang == "fa"
-        a.toggle_lang()
-        root.update()
-        assert a.lang == "en"
         a.log("test log line")
         a._drain()
         assert "test log line" in a.txt_log.get("1.0", "end")

@@ -158,12 +158,6 @@ def gui_smoke():
         check("gui interfaces enumerated", isinstance(a.interfaces, list), f"{len(a.interfaces)} adapters")
         if a.interfaces:
             check("gui default ip picked", bool(a.selected_ip()), a.selected_ip())
-        a.toggle_lang()
-        root.update()
-        check("gui language toggle fa", a.lang == "fa" and "جیلبریک" in a.lbl_title.cget("text"))
-        a.toggle_lang()
-        root.update()
-        check("gui language toggle en", a.lang == "en")
         a.log("test log line")
         a._drain()
         check("gui log drains", "test log line" in a.txt_log.get("1.0", "end"))

@@ -5,7 +5,7 @@ from typing import Dict, Any
 
 
 class I18n:
-    """Internationalization manager with EN/FA support."""
+    """Internationalization manager (English only)."""
 
     def __init__(self, base_path: Path, default_lang: str = "en"):
         self.base_path = base_path
@@ -41,18 +41,6 @@ class I18n:
                 return
         self._strings = {}
 
-    def set_lang(self, lang: str) -> None:
-        """Change language and reload strings."""
-        if lang != self.lang:
-            self.lang = lang
-            self._load(lang)
-
-    def toggle_lang(self) -> str:
-        """Toggle between EN and FA, return new language."""
-        new_lang = "fa" if self.lang == "en" else "en"
-        self.set_lang(new_lang)
-        return new_lang
-
     def t(self, key: str, **kwargs: Any) -> str:
         """Translate a key with optional formatting."""
         s = self._strings.get(key, key)
@@ -66,16 +54,6 @@ class I18n:
     def get_all(self) -> Dict[str, Any]:
         """Get all strings for current language."""
         return self._strings.copy()
-
-    @property
-    def is_rtl(self) -> bool:
-        """Check if current language is RTL."""
-        return self.lang == "fa"
-
-    @property
-    def opposite_lang(self) -> str:
-        """Get the opposite language code."""
-        return "fa" if self.lang == "en" else "en"
 
 
 def create_i18n(base_path: Path, lang: str = "en") -> I18n:

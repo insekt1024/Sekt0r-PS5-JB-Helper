@@ -272,7 +272,6 @@ class AppWindow(QWidget):
         super().__init__()
         self.tk = None
         self.root = self
-        self.lang = "en"
         self.q: queue.Queue = queue.Queue()
         self.servers: list = []
         self.busy = False
@@ -478,11 +477,6 @@ class AppWindow(QWidget):
             sbar.addWidget(btn)
         self.nav_buttons[0].setChecked(True)
         sbar.addStretch()
-
-        self.btn_lang = QPushButton(self.t("lang"))
-        self.btn_lang.setObjectName("GhostButton")
-        self.btn_lang.clicked.connect(self.toggle_lang)
-        sbar.addWidget(self.btn_lang)
         self.btn_theme = QPushButton(self.t("theme_toggle"))
         self.btn_theme.setObjectName("GhostButton")
         self.btn_theme.clicked.connect(self.toggle_theme)
@@ -873,16 +867,6 @@ class AppWindow(QWidget):
         th.addStretch()
         cl.addLayout(th)
 
-        # Language
-        lg = QHBoxLayout()
-        lg.addWidget(QLabel(self.t("language")))
-        btn_lang_set = QPushButton(self.t("lang"))
-        btn_lang_set.setObjectName("GhostButton")
-        btn_lang_set.clicked.connect(self.toggle_lang)
-        lg.addWidget(btn_lang_set)
-        lg.addStretch()
-        cl.addLayout(lg)
-
         # Auto-update
         au = QHBoxLayout()
         self.chk_auto_update = QCheckBox(self.t("auto_update_apply"))
@@ -922,38 +906,6 @@ class AppWindow(QWidget):
         self.btn_theme.setText(self.t("theme_toggle"))
         self.refresh_files_status()
         self.refresh_server_status()
-
-    def toggle_lang(self) -> None:
-        new_lang = self.i18n.toggle_lang()
-        self.lang = new_lang
-        self.setLayoutDirection(Qt.RightToLeft if self.i18n.is_rtl else Qt.LeftToRight)
-        self._rebuild_texts()
-        self.btn_theme.setText(self.t("theme_toggle"))
-        self.refresh_files_status()
-        self.refresh_server_status()
-        self.refresh_payloads()
-
-    def _rebuild_texts(self) -> None:
-        self.setWindowTitle(self.t("title"))
-        self.lbl_title.setText(self.t("title"))
-        self.lbl_sub.setText(self.t("subtitle", version=APP_VER))
-        self.card_files.lbl_title.setText(self.t("files"))
-        self.card_dns.lbl_title.setText(self.t("dns"))
-        self.card_web.lbl_title.setText(self.t("web"))
-        self.card_console.lbl_title.setText(self.t("console"))
-        self.lbl_console.setText(self.t("console_idle"))
-        self.lbl_steps.setText(self.t("steps", ps5_ip=PS5_IP, static_mask=STATIC_MASK, static_ip=STATIC_IP))
-        self.lbl_dns_caption.setText(self.t("dns_label"))
-        self.lbl_adapter.setText(self.t("adapter"))
-        self.lbl_payloads.setText(self.t("payloads_title"))
-        self.lbl_autoload.setText(self.t("autoload"))
-        self.chk_auto_install.setText(self.t("auto_install"))
-        self.lbl_system.setText(self.t("system"))
-        self.lbl_console_sel.setText(self.t("console"))
-        self.lbl_method.setText(self.t("method"))
-        self.tbl_queue.setHorizontalHeaderLabels([self.t("payload_name"), self.t("queue_enabled")])
-        self.refresh_usb_status()
-        self.refresh_interfaces()
 
     # -- status --------------------------------------------------------------
 

@@ -190,19 +190,6 @@ class TestTask37_I18nEN:
             assert i.t(k) != k, f"missing EN string: {k}"
 
 
-class TestTask38_I18nFA:
-    def test_fa_rtl_and_strings(self, win):
-        from ps5_jb_helper.i18n import create_i18n
-
-        i = create_i18n(Path(gui.I18N_DIR), "fa")
-        assert i.is_rtl
-        for k in ("add_payload", "autoload", "console_hit", "fw_unsupported"):
-            assert i.t(k) and i.t(k) != f"{k}"
-        win.toggle_lang()  # en -> fa on the window
-        assert win.layoutDirection() == Qt.RightToLeft
-        assert win.btn_add_payload.text() == i.t("add_payload")
-
-
 class TestLaneA_ConfigDisk:
     def test_disk_config_matches_autoloader_defaults(self):
         cfg = load_config(CONFIG_FILE)
