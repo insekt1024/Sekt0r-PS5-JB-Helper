@@ -192,11 +192,59 @@ python build_nuitka.py                     # dist/SEKT0R-AUTO-JAILBREAK-TOOLKIT.
 
 ---
 
+## ELF Payloads
+
+Pre-built ELF installer payloads are available in `payloads/sekt0r-webpack/`:
+
+- `webkit-autoloader-installer.elf` - PS5 webkit autoloader installer (stub structure)
+- `sekt0r-offline-installer.elf` - Alternative offline installer
+
+### Generating ELF Payloads
+```bash
+# Generate a new ELF payload stub
+python payloads/build_elf_payload.py [output.elf]
+
+# Generate an offline installer
+python payloads/build_offline_installer.py [output.elf]
+```
+
+### Using ELF Payloads with PS5
+
+#### Method 1: USB Drive Transfer (Offline Installation)
+1. Copy ELF to USB at `SEKT0R/webkit-autoloader-installer.elf`
+2. Create `autoload.txt`:
+   ```
+   # SEKT0R autoload queue
+   webkit-autoloader-installer.elf
+   ```
+3. Install via **Settings → System → Installation from USB Storage**
+
+#### Method 2: Via Host Server
+1. Launch Sekt0r Assistant
+2. Drag ELF file to Payload pane
+3. ELF validates and serves via HTTPS
+4. Open PS5 User's Guide → autoloader runs automatically
+
+### Integrating with Sekt0r Assistant
+```python
+from pathlib import Path
+from ps5_jb_helper.payloads import PayloadManager
+
+# Upload and validate ELF
+www_root = Path("path/to/www")
+mgr = PayloadManager(www_root)
+mgr.register_uploaded(Path("installer.elf"), "webkit-autoloader-installer.elf")
+```
+
+### Documentation
+See `payloads/offline_install_guide.md` for detailed installation instructions.
+
+---
+
 ## Troubleshooting
 
 | Issue | Fix |
 |-------|-----|
-| "Port 53 bind failed" | Disable Windows ICS, or run as Admin + click Firewall rules |
 | "DNS not resolving on PS5" | Verify PC IP in app matches PS5 Primary DNS; disable IPv6 on PS5 |
 | "Certificate warning on PS5" | Normal — accept it (self-signed for `manuals.playstation.net`) |
 | "Autoloader page stalls" | Reload User's Guide a few times; WebKit race condition is normal |

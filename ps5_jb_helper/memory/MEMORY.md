@@ -1,0 +1,3 @@
+- [PS5 ELF Payload Created](ps5-elf-final-created.md) — ELF binary for offline jailbreak installation
+- [ELF Payload Spec](ps5-elf-payload-spec.md) — Technical specification
+- [ELF Integration Plan](ps5-elf-integration-plan.md) — Integration approach
