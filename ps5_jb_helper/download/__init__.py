@@ -263,4 +263,8 @@ def check_for_updates(config: dict) -> dict:
     if p4.get("host_repo"):
         check("ps4_host", p4["host_repo"], p4.get("host_ref", ""))
 
+    elnino = config.get("upstream", {}).get("elnino_repo")
+    if elnino:
+        check("elnino", elnino, config.get("upstream", {}).get("elnino_ref", "main"))
+
     return results

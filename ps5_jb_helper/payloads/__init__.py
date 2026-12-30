@@ -17,6 +17,7 @@ import hashlib
 import json
 import logging
 import os
+import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterable, List, MutableMapping, Optional
@@ -201,8 +202,6 @@ def download_pooch(url: str, dest: Path, sha256: Optional[str], max_retries: int
         except Exception as exc:  # noqa: BLE001
             last_error = exc
             if attempt < max_retries:
-                import time
-
                 time.sleep(retry_delay * attempt + 0.25)
             else:
                 if tmp.exists():

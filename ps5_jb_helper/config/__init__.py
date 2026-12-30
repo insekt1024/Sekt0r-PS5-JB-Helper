@@ -1,5 +1,6 @@
 """Configuration module for PS5 Jailbreak Helper."""
 import json
+import sys
 from pathlib import Path
 from typing import Any, Dict, Optional
 import jsonschema
@@ -27,6 +28,10 @@ CONFIG_SCHEMA = {
                 "exploit_ref": {"type": "string"},
                 "host_asset_url": {"type": "string", "format": "uri"},
                 "host_asset_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+                "elnino_repo": {"type": "string"},
+                "elnino_ref": {"type": "string"},
+                "elnino_asset_url": {"type": "string", "format": "uri"},
+                "elnino_asset_sha256": {"type": "string"},
                 "legacy_fallback": {
                     "type": "object",
                     "properties": {
@@ -86,7 +91,7 @@ CONFIG_SCHEMA = {
                                                 "autoload_elf": {"type": ["string", "null"]},
                         "auto_install": {"type": "boolean"},
                                                 "registry": {"type": "object"},
-                                                "method": {"type": "string", "enum": ["webkit_autoloader", "elfldr", "ftpsrv"]}
+                                                "method": {"type": "string", "enum": ["webkit_autoloader", "elfldr", "ftpsrv", "elnino"]}
                                             },
                     "required": ["required", "optional"]
                 },
@@ -180,7 +185,7 @@ CONFIG_SCHEMA = {
 
 
 DEFAULT_CONFIG = {
-    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.3.0", "author": "Security Research", "license": "MIT"},
+    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.4.0", "author": "Security Research", "license": "MIT"},
     "upstream": {
         "host_repo": "itsPLK/ps5-webkit-autoloader",
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
@@ -467,9 +472,6 @@ def get_config_value(config: dict, key_path: str, default: Any = None) -> Any:
 
 
 # Global config instance (loaded from default config file location)
-from pathlib import Path
-import sys
-
 def _get_base() -> Path:
     if getattr(sys, "frozen", False):
         return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))

@@ -66,4 +66,4 @@ __all__ = [
     "STATIC_IP", "STATIC_MASK", "PS5_IP",
 ]
 
-__version__ = "2.3.0"
+__version__ = "2.4.0"

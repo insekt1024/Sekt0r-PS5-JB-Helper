@@ -146,9 +146,7 @@ def download_host_asset(staging: Path, config: dict, exploit: str = "webkit_auto
             sha256 = up.get("host_asset_sha256") or None
             tag = up.get("exploit_ref", "pinned")
     dest = staging / "host.py"
-    download_file(url, dest, sha256=sha256)
-    if sha256 and sha256_of(dest) != sha256.lower():
-        raise DownloadError(f"SHA-256 mismatch for {url}")
+    download_file(url, dest, sha256=sha256)  # verifies SHA-256 internally
     return dest
 
 
