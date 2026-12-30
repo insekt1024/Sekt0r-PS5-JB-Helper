@@ -1426,6 +1426,32 @@ class AppWindow(QWidget):
         save_config(CFG, CONFIG_FILE)
         self.q.put(("log", f"{active_console(CFG)['name'].upper()} system method: {method}"))
 
+    def on_exploit_changed(self, label: str) -> None:
+        exploit = "elnino" if label == self.t("exploit_elnino") else "webkit_autoloader"
+        CFG["payloads"]["method"] = exploit
+        CFG["firmware"]["target_exploit"] = exploit
+        save_config(CFG, CONFIG_FILE)
+        self._sync_system_ui_state()
+        self.q.put(("log", f"PS5 exploit: {exploit} ({label})"))
+
+    def on_firmware_changed(self, fw: str) -> None:
+        CFG.setdefault("firmware", {})["target_firmware"] = fw
+        save_config(CFG, CONFIG_FILE)
+        # Auto-switch exploit: 14.XX → ElNino, else WebKit autoloader.
+        if str(fw).startswith("14."):
+            self.cmb_exploit.setCurrentText(self.t("exploit_elnino"))
+            CFG["payloads"]["method"] = "elnino"
+            CFG["firmware"]["target_exploit"] = "elnino"
+            save_config(CFG, CONFIG_FILE)
+            self.q.put(("log", f"Firmware {fw} → ElNino exploit selected."))
+        else:
+            self.cmb_exploit.setCurrentText(self.t("exploit_webkit"))
+            CFG["payloads"]["method"] = "webkit_autoloader"
+            CFG["firmware"]["target_exploit"] = "webkit_autoloader"
+            save_config(CFG, CONFIG_FILE)
+        self._sync_system_ui_state()
+        self.refresh_console_status()
+
     def _queue_sel(self) -> str:
         row = self.tbl_queue.currentRow()
         return self.tbl_queue.item(row, 0).text() if 0 <= row < self.tbl_queue.rowCount() else ""
