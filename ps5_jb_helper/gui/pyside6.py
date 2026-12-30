@@ -719,88 +719,123 @@ class AppWindow(QWidget):
         page = QWidget()
         lay = QVBoxLayout(page)
         lay.setContentsMargins(0, 0, 0, 0)
-        lay.setSpacing(12)
+        lay.setSpacing(14)
 
-        card = QFrame()
-        card.setObjectName("Card")
-        cl = QVBoxLayout(card)
+        # ── Console & method card ─────────────────────────────────────────
+        cm = QFrame()
+        cm.setObjectName("Card")
+        cl = QVBoxLayout(cm)
         cl.setContentsMargins(18, 16, 18, 16)
-        cl.setSpacing(10)
-
-        sys_head = QHBoxLayout()
-        self.lbl_system = QLabel(self.t("system"))
-        self.lbl_system.setObjectName("CardTitle")
-        sys_head.addWidget(self.lbl_system)
-        sys_head.addStretch()
-        self.btn_export_usb = QPushButton(self.t("export_usb"))
-        self.btn_export_usb.clicked.connect(self.on_export_usb)
-        sys_head.addWidget(self.btn_export_usb)
-        cl.addLayout(sys_head)
+        cl.setSpacing(12)
+        ct = QLabel(self.t("system") + " · " + self.t("console"))
+        ct.setObjectName("CardTitle")
+        cl.addWidget(ct)
 
         row1 = QHBoxLayout()
-        self.lbl_console_sel = QLabel(self.t("console"))
+        row1.setSpacing(12)
+        self.lbl_console_sel = QLabel(self.t("console_label"))
         row1.addWidget(self.lbl_console_sel)
         self.cmb_console = QComboBox()
-        self.cmb_console.addItems(["ps5", "ps4"])
-        self.cmb_console.setCurrentText(active_console(CFG)["name"])
+        self.cmb_console.addItems(["PS5", "PS4"])
+        self.cmb_console.setCurrentText(active_console(CFG)["name"].upper())
         self.cmb_console.currentTextChanged.connect(self.on_console_changed)
-        row1.addWidget(self.cmb_console)
+        row1.addWidget(self.cmb_console, 1)
+
         self.lbl_method = QLabel(self.t("method"))
         row1.addWidget(self.lbl_method)
         self.cmb_method = QComboBox()
         self._refresh_method_items()
-        self.cmb_method.setCurrentText(CFG["payloads"].get("method", "webkit_autoloader"))
         self.cmb_method.currentTextChanged.connect(self.on_method_changed)
-        row1.addWidget(self.cmb_method)
-        row1.addStretch()
+        row1.addWidget(self.cmb_method, 1)
         cl.addLayout(row1)
 
-        # Exploit + firmware selectors (PS5)
-        ex_row = QHBoxLayout()
+        # Exploit + firmware selectors (PS5 only)
+        self.ex_row = QHBoxLayout()
+        self.ex_row.setSpacing(12)
         self.lbl_exploit = QLabel(self.t("exploit_select"))
-        ex_row.addWidget(self.lbl_exploit)
+        self.ex_row.addWidget(self.lbl_exploit)
         self.cmb_exploit = QComboBox()
         self.cmb_exploit.addItems(["webkit_autoloader", "elnino"])
         self.cmb_exploit.setItemText(0, self.t("exploit_webkit"))
         self.cmb_exploit.setItemText(1, self.t("exploit_elnino"))
-        self.cmb_exploit.setCurrentText("elnino" if CFG["firmware"].get("max_version", "13.60").startswith("14.") else "webkit_autoloader")
+        cur_exp = CFG["firmware"].get("target_exploit", "")
+        if cur_exp:
+            self.cmb_exploit.setCurrentText("elnino" if cur_exp == "elnino" else "webkit_autoloader")
+        else:
+            self.cmb_exploit.setCurrentText("elnino" if CFG["firmware"].get("max_version", "13.60").startswith("14.") else "webkit_autoloader")
         self.cmb_exploit.currentTextChanged.connect(self.on_exploit_changed)
-        ex_row.addWidget(self.cmb_exploit)
+        self.ex_row.addWidget(self.cmb_exploit, 1)
+
         self.lbl_firmware = QLabel(self.t("firmware_select"))
-        ex_row.addWidget(self.lbl_firmware)
+        self.ex_row.addWidget(self.lbl_firmware)
         self.cmb_firmware = QComboBox()
         supported = CFG.get("firmware", {}).get("supported", [])
+        self._fw_items = []
         for fw in supported:
             self.cmb_firmware.addItem(fw)
+            self._fw_items.append(fw)
         cur_fw = str(CFG.get("firmware", {}).get("target_firmware", supported[-1] if supported else "13.60"))
         if cur_fw in supported:
             self.cmb_firmware.setCurrentText(cur_fw)
         else:
             self.cmb_firmware.setCurrentIndex(self.cmb_firmware.count() - 1)
         self.cmb_firmware.currentTextChanged.connect(self.on_firmware_changed)
-        ex_row.addWidget(self.cmb_firmware)
-        ex_row.addStretch()
-        cl.addLayout(ex_row)
+        self.ex_row.addWidget(self.cmb_firmware, 1)
+        cl.addLayout(self.ex_row)
+
+        self.lbl_14xx_hint = QLabel(self.t("fw_14xx_warn"))
+        self.lbl_14xx_hint.setObjectName("CardCaption")
+        self.lbl_14xx_hint.setWordWrap(True)
+        self.lbl_14xx_hint.setStyleSheet(f"color: {WARNING};")
+        cl.addWidget(self.lbl_14xx_hint)
+        lay.addWidget(cm)
+
+        # ── Admin tools card ──────────────────────────────────────────────
+        adm = QFrame()
+        adm.setObjectName("Card")
+        al = QVBoxLayout(adm)
+        al.setContentsMargins(18, 16, 18, 16)
+        al.setSpacing(10)
+        at = QLabel(self.t("admin_tools"))
+        at.setObjectName("CardTitle")
+        al.addWidget(at)
 
         helpers = QHBoxLayout()
         helpers.setSpacing(8)
         self.btn_static = QPushButton(self.t("static_ip"))
+        self.btn_static.setToolTip(self.t("static_ip_tip"))
         self.btn_static.clicked.connect(self.on_static_ip)
         helpers.addWidget(self.btn_static)
         self.btn_dhcp = QPushButton(self.t("dhcp"))
+        self.btn_dhcp.setToolTip(self.t("dhcp_tip"))
         self.btn_dhcp.clicked.connect(self.on_dhcp)
         helpers.addWidget(self.btn_dhcp)
         self.btn_fw = QPushButton(self.t("firewall"))
+        self.btn_fw.setToolTip(self.t("firewall_tip"))
         self.btn_fw.clicked.connect(self.on_firewall)
         helpers.addWidget(self.btn_fw)
-        cl.addLayout(helpers)
+        helpers.addStretch()
+        al.addLayout(helpers)
+        lay.addWidget(adm)
+
+        # ── Payload queue card ────────────────────────────────────────────
+        qm = QFrame()
+        qm.setObjectName("Card")
+        ql = QVBoxLayout(qm)
+        ql.setContentsMargins(18, 16, 18, 16)
+        ql.setSpacing(10)
+        qt = QLabel(self.t("payload_queue"))
+        qt.setObjectName("CardTitle")
+        ql.addWidget(qt)
 
         self.tbl_queue = QTableWidget(0, 2)
         self.tbl_queue.setHorizontalHeaderLabels([self.t("payload_name"), self.t("queue_enabled")])
         self.tbl_queue.verticalHeader().setVisible(False)
-        cl.addWidget(self.tbl_queue)
+        self.tbl_queue.setMinimumHeight(150)
+        ql.addWidget(self.tbl_queue)
 
         qrow = QHBoxLayout()
+        qrow.setSpacing(8)
         self.btn_q_up = QPushButton("↑")
         self.btn_q_up.setFixedWidth(32)
         self.btn_q_up.clicked.connect(lambda: self.queue_move(-1))
@@ -819,10 +854,21 @@ class AppWindow(QWidget):
         self.btn_queue_remove = QPushButton(self.t("remove_payload"))
         self.btn_queue_remove.clicked.connect(self.on_queue_remove)
         qrow.addWidget(self.btn_queue_remove)
-        cl.addLayout(qrow)
+        ql.addLayout(qrow)
+        lay.addWidget(qm)
 
-        # USB drive selector
+        # ── USB export card ───────────────────────────────────────────────
+        usb = QFrame()
+        usb.setObjectName("Card")
+        ul = QVBoxLayout(usb)
+        ul.setContentsMargins(18, 16, 18, 16)
+        ul.setSpacing(10)
+        ut = QLabel(self.t("usb_export"))
+        ut.setObjectName("CardTitle")
+        ul.addWidget(ut)
+
         usbrow = QHBoxLayout()
+        usbrow.setSpacing(8)
         self.lbl_usb_drive = QLabel(self.t("usb_drive"))
         usbrow.addWidget(self.lbl_usb_drive)
         self.cmb_usb = QComboBox()
@@ -835,11 +881,33 @@ class AppWindow(QWidget):
         self.lbl_usb = QLabel("")
         self.lbl_usb.setObjectName("CardCaption")
         usbrow.addWidget(self.lbl_usb)
-        cl.addLayout(usbrow)
+        ul.addLayout(usbrow)
 
-        lay.addWidget(card)
+        ul.addWidget(self._usb_export_btn())
+        lay.addWidget(usb)
+
         lay.addStretch()
+
+        # Sync UI state for selected console
+        self._sync_system_ui_state()
         return page
+
+    def _usb_export_btn(self) -> QPushButton:
+        btn = QPushButton(self.t("export_usb"))
+        btn.setObjectName("AccentButton")
+        btn.clicked.connect(self.on_export_usb)
+        return btn
+
+    def _sync_system_ui_state(self) -> None:
+        """Show/hide PS5-only rows and set hints based on selected console."""
+        is_ps5 = active_console(CFG)["name"] == "ps5"
+        for w in (self.lbl_exploit, self.cmb_exploit, self.lbl_firmware, self.cmb_firmware,
+                  self.lbl_14xx_hint):
+            w.setVisible(is_ps5)
+        is_elnino = self.cmb_exploit.currentText() == self.t("exploit_elnino")
+        self.lbl_14xx_hint.setVisible(is_ps5 and is_elnino)
+        for btn in (self.btn_static, self.btn_dhcp, self.btn_fw):
+            btn.setEnabled(os.name == "nt")
 
     def _page_settings(self) -> QWidget:
         page = QWidget()
@@ -1305,17 +1373,30 @@ class AppWindow(QWidget):
 
     # -- system: console / method / queue / USB ------------------------------
 
+    def refresh_queue(self) -> None:
+        mgr = PayloadManager(self.www, log=self.logger)
+        entries = mgr.queue_load()
+        self.tbl_queue.setRowCount(len(entries))
+        for r, e in enumerate(entries):
+            f = self.www / e["name"]
+            size = f.stat().st_size if f.is_file() else 0
+            self.tbl_queue.setItem(r, 0, QTableWidgetItem(e["name"]))
+            self.tbl_queue.setItem(r, 1, QTableWidgetItem("✓" if e.get("enabled") else "—"))
+        self.tbl_queue.resizeColumnsToContents()
+
     def on_console_changed(self, name: str) -> None:
-        if name not in ("ps5", "ps4"):
+        if name not in ("PS5", "PS4"):
             return
-        CFG.setdefault("console", {})["selected"] = name
+        key = name.lower()
+        CFG.setdefault("console", {})["selected"] = key
         save_config(CFG, CONFIG_FILE)
         global WWW
         WWW = BASE / active_console(CFG)["www_dir"]
-        self.q.put(("log", self.t("console_switched", name=name.upper(), www=WWW)))
-        self.lbl_title.setText(self.t("title"))
-        self.lbl_sub.setText(self.t("subtitle", version=APP_VER))
+        self.q.put(("log", self.t("console_switched", name=key.upper(), www=WWW)))
+        self.lbl_title.setText(self.t("title_ps4" if key == "ps4" else "title"))
+        self.lbl_sub.setText(self.t("subtitle_ps4" if key == "ps4" else "subtitle", version=APP_VER))
         self._refresh_method_items()
+        self._sync_system_ui_state()
         self.refresh_files_status()
         self.refresh_version()
         self.refresh_payloads()
@@ -1344,41 +1425,6 @@ class AppWindow(QWidget):
         CFG["payloads"]["method"] = method
         save_config(CFG, CONFIG_FILE)
         self.q.put(("log", f"{active_console(CFG)['name'].upper()} system method: {method}"))
-
-    def on_exploit_changed(self, label: str) -> None:
-        exploit = "elnino" if label == self.t("exploit_elnino") else "webkit_autoloader"
-        CFG["payloads"]["method"] = exploit
-        CFG["firmware"]["target_exploit"] = exploit
-        save_config(CFG, CONFIG_FILE)
-        self.q.put(("log", f"PS5 exploit: {exploit} ({label})"))
-
-    def on_firmware_changed(self, fw: str) -> None:
-        CFG.setdefault("firmware", {})["target_firmware"] = fw
-        save_config(CFG, CONFIG_FILE)
-        # Auto-switch exploit: 14.XX → ElNino, else WebKit autoloader.
-        if str(fw).startswith("14."):
-            self.cmb_exploit.setCurrentText(self.t("exploit_elnino"))
-            CFG["payloads"]["method"] = "elnino"
-            CFG["firmware"]["target_exploit"] = "elnino"
-            save_config(CFG, CONFIG_FILE)
-            self.q.put(("log", f"Firmware {fw} → ElNino exploit selected."))
-        else:
-            self.cmb_exploit.setCurrentText(self.t("exploit_webkit"))
-            CFG["payloads"]["method"] = "webkit_autoloader"
-            CFG["firmware"]["target_exploit"] = "webkit_autoloader"
-            save_config(CFG, CONFIG_FILE)
-        self.refresh_console_status()
-
-    def refresh_queue(self) -> None:
-        mgr = PayloadManager(self.www, log=self.logger)
-        entries = mgr.queue_load()
-        self.tbl_queue.setRowCount(len(entries))
-        for r, e in enumerate(entries):
-            f = self.www / e["name"]
-            size = f.stat().st_size if f.is_file() else 0
-            self.tbl_queue.setItem(r, 0, QTableWidgetItem(e["name"]))
-            self.tbl_queue.setItem(r, 1, QTableWidgetItem("✓" if e.get("enabled") else "—"))
-        self.tbl_queue.resizeColumnsToContents()
 
     def _queue_sel(self) -> str:
         row = self.tbl_queue.currentRow()
