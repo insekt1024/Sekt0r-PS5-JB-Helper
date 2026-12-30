@@ -228,8 +228,10 @@ def test_validate_staged_tree_missing_installer(tmp_path):
 def test_compute_required_files_new_flow(cfg):
     req = compute_required_files(cfg)
     assert "index.html" in req
-    for shared in ["shared/elfldr-ps5-v0.27-b57d0e9.elf", "shared/kexp-v0.8-24cf6e5.bin"]:
-        assert shared in req
+    # Loader binaries (elfldr/kexp) are resolved by glob in validate_staged_tree,
+    # not pinned here — so they must not appear as literal hardcoded entries.
+    assert not any("elfldr-ps5-v0.27-b57d0e9.elf" in n for n in req)
+    assert not any("kexp-v0.8-24cf6e5.bin" in n for n in req)
 
 
 def test_verify_www_new_staged_tree(tmp_path, cfg):

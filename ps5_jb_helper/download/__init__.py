@@ -13,6 +13,8 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 import time
 import random
 
+from ps5_jb_helper.config import CFG
+
 
 # User agent for downloads
 USER_AGENT = "ps5-jb-helper/2.0.0"
@@ -20,10 +22,11 @@ USER_AGENT = "ps5-jb-helper/2.0.0"
 # GitHub API base
 GITHUB_API = "https://api.github.com"
 
-DEFAULT_TIMEOUT = 60
+DEFAULT_TIMEOUT = 30
 DEFAULT_CHUNK_SIZE = 65536
 DEFAULT_MAX_RETRIES = 3
 DEFAULT_RETRY_DELAY = 2
+GITHUB_API_TIMEOUT = 15
 
 
 class DownloadError(Exception):
@@ -42,7 +45,7 @@ def download_file(
     dest: Union[str, Path],
     progress: Optional[Callable[[int, int], None]] = None,
     sha256: Optional[str] = None,
-    timeout: int = DEFAULT_TIMEOUT,
+    timeout: Optional[int] = None,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
     max_retries: int = DEFAULT_MAX_RETRIES,
     retry_delay: float = DEFAULT_RETRY_DELAY,
@@ -50,7 +53,13 @@ def download_file(
     """
     Download a file with retries, progress callback, and optional SHA-256 verification.
     Returns the SHA-256 hash of the downloaded file.
+
+    When *timeout* is not given it is read from config ``download.timeout``
+    (falling back to ``DEFAULT_TIMEOUT``), so operators can tune the hang window
+    without editing code.
     """
+    if timeout is None:
+        timeout = int((CFG.get("download") or {}).get("timeout", DEFAULT_TIMEOUT) or DEFAULT_TIMEOUT)
     dest = Path(dest)
     dest.parent.mkdir(parents=True, exist_ok=True)
     # Unique temp name so parallel downloads to the same dir (same basename)
@@ -185,7 +194,7 @@ def verify_sha256(file_path: Path, expected: str) -> bool:
 # --------------------------------------------------------------------------- #
 # GitHub latest-release resolver (auto-fetch latest versions at runtime)
 # --------------------------------------------------------------------------- #
-def _gh_request(url: str, timeout: int = DEFAULT_TIMEOUT) -> dict:
+def _gh_request(url: str, timeout: int = GITHUB_API_TIMEOUT) -> dict:
     """Make a GitHub API GET request and return parsed JSON."""
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as r:

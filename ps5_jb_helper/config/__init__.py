@@ -330,9 +330,9 @@ DEFAULT_CONFIG = {
         ]
     },
     "download": {
-        "timeout": 60,
+        "timeout": 30,
         "chunk_size": 65536,
-        "max_retries": 3,
+        "max_retries": 2,
         "retry_delay": 2
     },
     "auto_update": {
