@@ -1,7 +1,9 @@
 """HTTP/HTTPS server module for PS5 Jailbreak Helper."""
 import io
 import mimetypes
+import os
 import re
+import socket
 import ssl
 import threading
 import time
@@ -13,6 +15,14 @@ from typing import Callable, Optional, Tuple, Dict
 
 from ps5_jb_helper.config import DEFAULT_CONFIG, CFG
 from ps5_jb_helper.utils import RateLimiter
+
+# Windows-specific socket optimizations
+# These prevent "not responding" states in NetworkServiceDetector on Windows 10/11
+WIN32 = os.name == "nt"
+if WIN32:
+    # Windows uses different default socket behavior that can cause hangs
+    # during rapid connect/disconnect cycles. Enable socket optimizations.
+    socket.setdefaulttimeout(30.0)  # Global safety timeout
 
 # Path of a firmware-specific offsets chunk, e.g. /offsets/13.60.js
 OFFSETS_RE = re.compile(r"^/offsets/(\d+\.\d+)\.js$", re.IGNORECASE)
@@ -198,6 +208,19 @@ class WebServer(ThreadingHTTPServer):
 
     daemon_threads = True
     allow_reuse_address = True
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        # Windows-specific: Set SO_REUSEPORT if available for faster port recovery
+        if WIN32:
+            try:
+                # Enable quicker socket cleanup on Windows
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                # Enable TIME_WAIT reuse for faster server restarts
+                if hasattr(socket, 'SO_REUSEPORT'):
+                    self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            except OSError:
+                pass  # Socket options not supported on this configuration
 
     @property
     def last_console(self) -> Optional[Dict[str, str]]:

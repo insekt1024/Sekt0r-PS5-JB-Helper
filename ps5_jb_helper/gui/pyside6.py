@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QTimer, Qt, QPropertyAnimation, QEasingCurve, QRect
+from PySide6.QtCore import QByteArray, QTimer, Qt, QPropertyAnimation, QEasingCurve, QRect, QCoreApplication, QThreadPool
 from PySide6.QtGui import QClipboard, QFont, QIcon, QColor
 from PySide6.QtWidgets import QGraphicsOpacityEffect
 from PySide6.QtWidgets import (
@@ -1623,7 +1623,25 @@ class AppWindow(QWidget):
 # ─── entry point ───────────────────────────────────────────────────────────
 
 def main() -> None:
+    # Windows 10/11 optimizations:
+    # - Enable high DPI scaling for crisp displays
+    # - Disable Windows context help menu (prevents "?" cursor)
+    # - Optimize thread pool for background operations
+    QCoreApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
+    QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
+    QCoreApplication.setAttribute(Qt.AA_DisableWindowContextHelpButton, True)
+    QCoreApplication.setAttribute(Qt.AA_UseStyleSheetPropagationInPropertyAnimation, True)
+
+    # Optimize thread pool for concurrent downloads/network ops
+    # This must be done before QApplication is created
+    global_pool = QThreadPool.globalInstance()
+    global_pool.setExpiryTimeout(30000)  # Clean up idle threads after 30s
+    global_pool.setMaxThreadCount(8)  # Match max_workers in download_files_parallel
+
     app = QApplication(sys.argv)
+
+    # Windows native menu bar is now the default, no need to force it
+
     window = AppWindow()
     window.show()
     sys.exit(app.exec())

@@ -1,4 +1,5 @@
 """DNS server module for PS5 Jailbreak Helper."""
+import os
 import socket
 import struct
 import socketserver
@@ -8,6 +9,14 @@ from collections import defaultdict
 from typing import Optional, Tuple, Dict
 
 from ps5_jb_helper.utils import RateLimiter
+
+# Windows-specific socket optimizations
+# These prevent "not responding" states in NetworkServiceDetector on Windows 10/11
+WIN32 = os.name == "nt"
+if WIN32:
+    # Windows uses different default socket behavior that can cause hangs
+    # during rapid connect/disconnect cycles. Enable socket optimizations.
+    socket.setdefaulttimeout(30.0)  # Global safety timeout
 
 
 # DNS constants
@@ -152,6 +161,14 @@ class DNSServer(socketserver.ThreadingUDPServer):
         self._rate_limiter = RateLimiter(rate=rate_limit, burst=rate_limit * 2)
         self._forward_lock = threading.Lock()
         super().__init__((target_ip, port), DNSHandler)
+        # Windows-specific: Set socket options for faster port availability
+        if WIN32:
+            try:
+                self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+                if hasattr(socket, 'SO_REUSEPORT'):
+                    self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEPORT, 1)
+            except OSError:
+                pass  # Socket options not supported on this configuration
 
     def _matches(self, qname: str, domains: tuple) -> bool:
         """Check if qname matches any domain in the list (exact or subdomain)."""

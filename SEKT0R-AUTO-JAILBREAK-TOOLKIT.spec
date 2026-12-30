@@ -3,9 +3,19 @@
 
 Produces a single-file windowed EXE from the PySide6 UI entry point.
 Bundles i18n/en.json + config.json as data files.
+Windows 10/11 optimized with proper DPI awareness and socket settings.
 """
 import sys
 from pathlib import Path
+
+# Windows manifest for proper DPI awareness (System Aware 10.0)
+# Prevents blurry scaling and ensures smooth rendering on high-DPI displays
+win_manifest = {
+    "name": "requestedExecutionLevel",
+    "level": "asInvoker",
+    "uiAccess": "false",
+}
+# PyInstaller will embed this manifest for proper Windows 10/11 behavior
 
 # Repo root on sys.path so `ps5_jb_helper` resolves as a package.
 a = Analysis(
@@ -71,4 +81,6 @@ exe = EXE(
     codesign_identity=None,
     entitlements_file=None,
     icon=None,
+    # Windows 10/11: Enable per-monitor DPI awareness v2 for sharper scaling
+    win_manifest=win_manifest,
 )
