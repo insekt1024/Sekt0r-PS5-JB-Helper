@@ -168,16 +168,18 @@ def extract_host_asset(host_py: Path, staging: Path) -> None:
 
 
 
-def validate_staged_tree(root: Path) -> List[str]:
+def validate_staged_tree(root: Path, exploit: str = "webkit_autoloader") -> List[str]:
     """Validate the extracted serve tree before it can go live."""
     root = Path(root)
     problems = [f"missing {rel}" for rel in _TREE_REQUIRED if not (root / rel).is_file()]
-    for glob, label in [
+    checks: List[tuple[str, str]] = [
         ("shared/elfldr*.elf", "shared/elfldr*.elf"),
         ("shared/kexp*.bin", "shared/kexp*.bin"),
-        ("vendor/wobkot/*", "vendor/wobkot/*"),
         ("*-installer*.elf", "installer .elf at serve root"),
-    ]:
+    ]
+    if exploit != "elnino":
+        checks.append(("vendor/wobkot/*", "vendor/wobkot/*"))
+    for glob, label in checks:
         if not list(root.glob(glob)):
             problems.append(f"missing {label}")
     return problems
@@ -394,7 +396,7 @@ def download_all(
             elnino_url = latest_elnino["url"] if latest_elnino else up.get("elnino_asset_url", "")
             if not elnino_url:
                 raise DownloadError("ElNino host asset is not configured (set elnino_asset_url).")
-            elnino_sha = latest_elnino.get("sha256") or None or up.get("elnino_asset_sha256") or None
+            elnino_sha = (latest_elnino.get("sha256") if latest_elnino else None) or up.get("elnino_asset_sha256") or None
             elnino_tag = latest_elnino.get("tag", "latest") if latest_elnino else up.get("elnino_ref", "pinned")
             log_func(f"Downloading ElNino host ({elnino_tag}) …")
             download_file(elnino_url, staging / "elnino.zip", sha256=elnino_sha, progress=progress)
