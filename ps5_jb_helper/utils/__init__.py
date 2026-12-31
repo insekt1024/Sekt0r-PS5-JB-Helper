@@ -14,12 +14,15 @@ from typing import Any, Dict, List, Optional, Callable, Tuple
 class RateLimiter:
     """Token bucket rate limiter per client IP (shared by DNS + HTTP)."""
 
-    def __init__(self, rate: int = 50, burst: int = 100, window: float = 1.0):
+    def __init__(self, rate: int = 50, burst: int = 100, window: float = 1.0, cleanup_interval: float = 300.0):
         self.rate = rate
         self.burst = burst
         self.window = window
         self._buckets: Dict[str, Tuple[float, float]] = {}
         self._lock = threading.RLock()
+        self._last_cleanup = time.time()
+        self._cleanup_thread = threading.Thread(target=self._cleanup_loop, daemon=True)
+        self._cleanup_thread.start()
 
     def _refill(self, ip: str) -> float:
         now = time.time()
@@ -34,8 +37,20 @@ class RateLimiter:
             tokens = self._refill(ip)
             if tokens >= 1:
                 self._buckets[ip] = (tokens - 1, time.time())
+                self._maybe_cleanup()
                 return True
             return False
+
+    def _maybe_cleanup(self) -> None:
+        now = time.time()
+        if now - self._last_cleanup >= self.cleanup_interval:
+            self.cleanup_old()
+            self._last_cleanup = now
+
+    def _cleanup_loop(self) -> None:
+        while True:
+            time.sleep(self.cleanup_interval)
+            self.cleanup_old()
 
     def cleanup_old(self, max_age: float = 300.0) -> None:
         with self._lock:

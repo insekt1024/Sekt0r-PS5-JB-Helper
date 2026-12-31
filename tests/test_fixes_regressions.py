@@ -18,7 +18,7 @@ import ps5_jb_helper.payloads as pm
 from ps5_jb_helper.config import CFG, save_config
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def qapp():
     return QApplication.instance() or QApplication([])
 

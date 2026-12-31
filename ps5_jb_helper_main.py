@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""
-SEKT0R AUTO JAILBREAK TOOLKIT — self-host the WebKit autoloader (firmware 3.00–13.60).
+"""Sekt0r PS5 Jailbreak Helper — host the WebKit autoloader (firmware 3.00–13.60).
 
 Downloads the public exploit host page from GitHub, then runs a local
 DNS + HTTP/HTTPS server so the PS5 User's Guide loads the exploit page
@@ -38,56 +37,46 @@ from ps5_jb_helper import (
     I18n, create_i18n,
     check_all_deps,
 )
-from ps5_jb_helper.config import active_console, save_config
+from ps5_jb_helper.config import active_console, save_config, CFG
 from ps5_jb_helper.usb import export_outputs, list_usb_drives
 
 # ─── Constants ────────────────────────────────────────────────────────────
+# Shared config constants live in ps5_jb_helper/__init__.py; re-imported here
+# so this entry point keeps the same names (backward compat for tests).
+# Only main-specific values are defined below.
 
 APP_NAME = "SEKT0R AUTO JAILBREAK TOOLKIT"
-APP_VER = "2.3.0"
+APP_VER = "2.4.0"
 
+from ps5_jb_helper import (
+    BASE,
+    ASSETS,
+    MANIFEST,
+    LOG_FILE,
+    EXPLOIT_REPO,
+    EXPLOIT_REF,
+    FTPSRV_SHA256,
+    GUIDE_DOMAINS,
+    BLOCK_DOMAINS,
+    UPSTREAM_DNS,
+    DNS_PORT,
+    HTTP_PORT,
+    HTTPS_PORT,
+    STATIC_IP,
+    STATIC_MASK,
+    PS5_IP,
+    REQUIRED_FILES,
+)
 
-def _get_base() -> Path:
-    """Get base directory for config/assets — works in both dev and frozen (PyInstaller) modes."""
-    if getattr(sys, "frozen", False):
-        # PyInstaller one-file: data files extracted to sys._MEIPASS
-        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-    return Path(__file__).resolve().parent
-
-
-BASE = _get_base()
 CONFIG_FILE = BASE / "config.json"
-ASSETS = BASE / "assets"
-MANIFEST = BASE / "manifest.json"
-LOG_FILE = BASE / "ps5_jb_helper.log"
 I18N_DIR = BASE / "ps5_jb_helper" / "i18n"
-
-# Load configuration
-CFG = load_config(CONFIG_FILE)
 
 # Active console serve root (www for PS5, www-ps4 for PS4)
 WWW = BASE / active_console(CFG)["www_dir"]
 
-# Extracted config values for convenience
-EXPLOIT_REPO = CFG["upstream"]["exploit_repo"]
-EXPLOIT_REF = CFG["upstream"]["exploit_ref"]
+FTPSRV_URL = CFG["upstream"]["ftpsrv_url"]
 OVERLAY_FILES = ["index.html", "src/firmware.js", "src/helper.js", "src/force-ready.js"]
 OVERLAY_PAYLOADS_JSON = "payloads.json"
-FTPSRV_URL = CFG["upstream"]["ftpsrv_url"]
-FTPSRV_SHA256 = CFG["upstream"]["ftpsrv_sha256"]
-
-GUIDE_DOMAINS = tuple(CFG["network"]["guide_domains"])
-BLOCK_DOMAINS = tuple(CFG["network"]["block_domains"])
-UPSTREAM_DNS = tuple(CFG["network"]["upstream_dns"])
-
-DNS_PORT = CFG["network"]["dns_port"]
-HTTP_PORT = CFG["network"]["http_port"]
-HTTPS_PORT = CFG["network"]["https_port"]
-STATIC_IP = CFG["network"]["static_ip"]
-STATIC_MASK = CFG["network"]["static_mask"]
-PS5_IP = CFG["network"]["ps5_ip"]
-
-REQUIRED_FILES = compute_required_files(CFG)
 
 
 # ─── GUI Application ──────────────────────────────────────────────────────
