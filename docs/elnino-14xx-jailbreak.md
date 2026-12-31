@@ -2,7 +2,7 @@
 
 ## Overview
 ElNino (by BreadJS) is the WebKit-based PS5 jailbreak exploit for firmware
-**14.00–14.42** (latest jailbroken: 14.42). SEKT0R Auto Jailbreak Tool v2.4.0
+**14.00–14.42** (latest jailbroken: 14.42). SEKT0R Auto Jailbreak Tool v2.4.1
 stages the ElNino serve tree, verifies it, and swaps it into place just like
 the existing WebKit autoloader flow — with full backward compatibility for
 PS5 3.00–13.60.

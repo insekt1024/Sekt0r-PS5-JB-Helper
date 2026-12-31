@@ -1,8 +1,8 @@
 # SEKT0R AUTO JAILBREAK TOOLKIT
 
-A self-contained, cross-platform tool to host the **WebKit autoloader** (PS5: firmware 3.00–13.60 via `manuals.playstation.net` redirect; PS4: PSPulse/GoldHEN 5.05–13.52 via the PS4 User Guide page, same DNS+HTTPS host machinery) on your PC, so you can jailbreak your PS5 by simply connecting a LAN cable and entering a DNS address on the console.
+A self-contained, cross-platform tool to host the **WebKit autoloader** (PS5: firmware 3.00–13.60 via `manuals.playstation.net` redirect; firmware 14.00–14.42 via the ElNino WebKit chain (see `docs/elnino-14xx-jailbreak.md`); PS4: PSPulse/GoldHEN 5.05–13.52 via the PS4 User Guide page, same DNS+HTTPS host machinery) on your PC, so you can jailbreak your PS5 by simply connecting a LAN cable and entering a DNS address on the console.
 
-> ⚠️ **Security Research Only** — For consoles you own. No piracy content included. Use at your own risk (ban/brick possible). Firmware 14.00+ cannot be jailbroken and PS5 cannot be downgraded. Turn OFF automatic updates.
+> ⚠️ **Security Research Only** — For consoles you own. No piracy content included. Use at your own risk (ban/brick possible). Firmware 14.00–14.42 is handled by the ElNino WebKit chain; PS5 cannot be downgraded. Turn OFF automatic updates.
 
 ---
 
@@ -79,7 +79,7 @@ To change the boot payload: **Autoload** combo (default = latest staged installe
 | Range | Exploit | Status |
 |-------|---------|--------|
 | 3.00 – 13.60 | WebKit autoloader (software only) | ✅ Supported |
-| 14.00+ | — | ❌ Impossible (no downgrade) |
+| 14.00 – 14.42 | ElNino (BreadJS/Ascend/GK1899, browser WebKit) | ✅ Supported (14.42 latest; 14.42/14.22 mixed user reports; needs ElKerninoStuff/nexHEN for full FPKG/homebrew) |
 
 Full list in `config.json` → `firmware.supported`. The GUI shows a warning banner when the connected console reports an unsupported firmware.
 
@@ -248,7 +248,7 @@ See `payloads/offline_install_guide.md` for detailed installation instructions.
 | "DNS not resolving on PS5" | Verify PC IP in app matches PS5 Primary DNS; disable IPv6 on PS5 |
 | "Certificate warning on PS5" | Normal — accept it (self-signed for `manuals.playstation.net`) |
 | "Autoloader page stalls" | Reload User's Guide a few times; WebKit race condition is normal |
-| "Firmware not supported" banner | Console is below 3.00 or at 14.00+ — nothing to run |
+| "Firmware not supported" banner | Console is below 3.00 or above 14.42 — nothing to run |
 | "Upload rejected" | File is not an ELF binary — only `\x7fELF`-magic payloads are served |
 | "Download fails" | Check internet; GitHub rate limits; retry (auto-retries 3x) |
 | "No adapters found" | Ensure PC has IPv4 address; try Refresh button |

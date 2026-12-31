@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.4.1 — 2027-01-01
+
+### Fixed
+- Firmware matrix corrected to the real ElNino 14.xx line (14.00, 14.10, 14.20, 14.22, 14.23,
+  14.40, 14.42); removed non-existent 14.01/14.30; `max_version` 14.99 -> 14.42 in `config.json`
+  and package defaults; ElNino `exploit_map` clamped to 14.00-14.42.
+- README: stale "14.00+ cannot be jailbroken" claims replaced with ElNino 14.00-14.42 support;
+  unsupported-banner note now reads "above 14.42"; pointer to docs/elnino-14xx-jailbreak.md.
+- Version bumped to 2.4.1 across package, config defaults, GUI APP_VER, dependency-updater
+  User-Agent, build_nuitka.py.
+- tests: firmware-matrix assertions cover the seven real 14.xx firmwares.
+
 ## 2.0.0 — 2026-12-15
 
 ### Added

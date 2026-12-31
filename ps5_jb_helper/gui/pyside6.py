@@ -1,6 +1,6 @@
 """PySide6 user interface for the PS5 Jailbreak Helper.
 
-Modernised UI/UX (v2.4.0):
+Modernised UI/UX (v2.4.1):
 
 * Sidebar navigation with QStackedWidget pages (Dashboard, Download, Server,
   Payloads, System, Settings) instead of one long scrolling column.
@@ -93,7 +93,7 @@ from ps5_jb_helper.config import CFG, CONFIG_FILE, save_config
 # ─── constants ─────────────────────────────────────────────────────────────
 
 APP_NAME = "Sekt0r Auto Jailbreak Tool"
-APP_VER = "2.4.0"
+APP_VER = "2.4.1"
 
 ACCENT = "#3b82f6"
 ACCENT_HOVER = "#2563eb"

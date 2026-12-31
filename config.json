@@ -1,7 +1,7 @@
 {
   "app": {
     "name": "SEKT0R AUTO JAILBREAK TOOLKIT",
-    "version": "2.4.0",
+    "version": "2.4.1",
     "author": "Security Research",
     "license": "MIT"
   },
@@ -61,7 +61,7 @@
   },
   "payloads": {
     "max_upload_mb": 64,
-    "autoload_elf": "webkit-autoloader-installer_v0.8.4.elf",
+    "autoload_elf": "some-installer.elf",
     "auto_install": true,
     "method": "webkit_autoloader",
     "required": [
@@ -180,7 +180,7 @@
   },
   "firmware": {
     "min_version": "3.00",
-    "max_version": "14.99",
+    "max_version": "14.42",
     "exploit_map": {
       "default": "relapse",
       "outside_range": "relapse",
@@ -192,7 +192,7 @@
       },
       "elnino": {
         "min": "14.00",
-        "max": "14.99",
+        "max": "14.42",
         "exploit": "elnino"
       }
     },
@@ -278,10 +278,10 @@
       "13.50",
       "13.60",
       "14.00",
-      "14.01",
       "14.10",
       "14.20",
-      "14.30",
+      "14.22",
+      "14.23",
       "14.40",
       "14.42"
     ]

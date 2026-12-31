@@ -50,7 +50,7 @@ class DepChange:
 
 
 def _http_get_json(url: str, timeout: int = 30) -> dict:
-    req = urllib.request.Request(url, headers={"User-Agent": "ps5-jb-helper/2.3.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "ps5-jb-helper/2.4.1"})
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8"))
@@ -69,7 +69,7 @@ def resolve_github_latest(repo: str) -> str:
 
 
 def _download_asset_sha256(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "ps5-jb-helper/2.3.0"})
+    req = urllib.request.Request(url, headers={"User-Agent": "ps5-jb-helper/2.4.1"})
     h = hashlib.sha256()
     with urllib.request.urlopen(req, timeout=60) as r:
         for chunk in iter(lambda: r.read(65536), b""):

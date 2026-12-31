@@ -72,10 +72,16 @@ def test_default_config_autoloader_upstream_keys():
 def test_firmware_matrix_extended_to_wobkot_range():
     fw = DEFAULT_CONFIG["firmware"]
     assert fw["min_version"] == "3.00"
-    assert fw["max_version"] == "14.99"
+    assert fw["max_version"] == "14.42"
     assert "3.00" in fw["supported"]
     for low in ("3.10", "3.20", "4.00", "4.02", "4.03", "4.50", "4.51"):
         assert low in fw["supported"]
+    # ElNino 14.xx: exactly the seven real 14.xx firmwares.
+    for v in ("14.00", "14.10", "14.20", "14.22", "14.23", "14.40", "14.42"):
+        assert v in fw["supported"]
+    for bogus in ("14.01", "14.30", "14.99"):
+        assert bogus not in fw["supported"]
+    assert fw["exploit_map"]["elnino"] == {"min": "14.00", "max": "14.42", "exploit": "elnino"}
 
 
 def test_firmware_exploit_map_policy():

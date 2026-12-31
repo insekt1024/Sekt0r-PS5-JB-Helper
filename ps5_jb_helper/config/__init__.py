@@ -185,7 +185,7 @@ CONFIG_SCHEMA = {
 
 
 DEFAULT_CONFIG = {
-    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.4.0", "author": "Security Research", "license": "MIT"},
+    "app": {"name": "Sekt0r Auto Jailbreak Tool", "version": "2.4.1", "author": "Security Research", "license": "MIT"},
     "upstream": {
         "host_repo": "itsPLK/ps5-webkit-autoloader",
         "host_ref": "b2398fd5bea116f990595e0a187ae94d8c6db43d",
@@ -307,14 +307,14 @@ DEFAULT_CONFIG = {
     },
     "firmware": {
         "min_version": "3.00",
-        "max_version": "14.99",
+        "max_version": "14.42",
         # Wobkot range policy: <7.00 or >12.00 relapse; 7.00-12.00 relapse online / poops offline.
         # ElNino extends PS5 jailbreak to 14.XX (14.42 latest jailbroken).
         "exploit_map": {
             "default": "relapse",
             "outside_range": "relapse",
             "range": {"min": "7.00", "max": "12.00", "online": "relapse", "offline": "poops"},
-            "elnino": {"min": "14.00", "max": "14.99", "exploit": "elnino"},
+            "elnino": {"min": "14.00", "max": "14.42", "exploit": "elnino"},
         },
         "supported": [
             "3.00", "3.10", "3.20", "4.00", "4.02", "4.03", "4.50", "4.51",
@@ -326,7 +326,7 @@ DEFAULT_CONFIG = {
             "12.00", "12.02", "12.10", "12.20", "12.30", "12.40", "12.50", "12.60", "12.70",
             "13.00", "13.10", "13.20", "13.30", "13.40", "13.42", "13.50", "13.60",
             # ElNino extends PS5 jailbreak to 14.XX (14.42 latest jailbroken).
-            "14.00", "14.01", "14.10", "14.20", "14.30", "14.40", "14.42"
+            "14.00", "14.10", "14.20", "14.22", "14.23", "14.40", "14.42"
         ]
     },
     "download": {
