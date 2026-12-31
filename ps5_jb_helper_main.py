@@ -46,7 +46,7 @@ from ps5_jb_helper.usb import export_outputs, list_usb_drives
 # Only main-specific values are defined below.
 
 APP_NAME = "SEKT0R AUTO JAILBREAK TOOLKIT"
-APP_VER = "2.4.0"
+APP_VER = "2.4.1"
 
 from ps5_jb_helper import (
     BASE,
