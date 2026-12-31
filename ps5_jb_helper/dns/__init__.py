@@ -162,7 +162,7 @@ class DNSServer(socketserver.ThreadingUDPServer):
         self._forward_lock = threading.Lock()
         super().__init__((target_ip, port), DNSHandler)
         # Windows-specific: Set socket options for faster port availability
-        if WIN32:
+        if WIN32 and self.socket is not None:
             try:
                 self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
                 if hasattr(socket, 'SO_REUSEPORT'):

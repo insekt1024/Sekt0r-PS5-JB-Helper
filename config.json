@@ -61,7 +61,7 @@
   },
   "payloads": {
     "max_upload_mb": 64,
-    "autoload_elf": "some-installer.elf",
+    "autoload_elf": "webkit-autoloader-installer_v0.8.4.elf",
     "auto_install": true,
     "method": "webkit_autoloader",
     "required": [

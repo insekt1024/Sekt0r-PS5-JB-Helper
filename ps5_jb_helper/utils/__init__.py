@@ -21,6 +21,7 @@ class RateLimiter:
         self._buckets: Dict[str, Tuple[float, float]] = {}
         self._lock = threading.RLock()
         self._last_cleanup = time.time()
+        self.cleanup_interval = cleanup_interval
         self._cleanup_thread = threading.Thread(target=self._cleanup_loop, daemon=True)
         self._cleanup_thread.start()
 
