@@ -1629,8 +1629,12 @@ def main() -> None:
     # - Optimize thread pool for background operations
     QCoreApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
     QCoreApplication.setAttribute(Qt.AA_UseHighDpiPixmaps, True)
-    QCoreApplication.setAttribute(Qt.AA_DisableWindowContextHelpButton, True)
-    QCoreApplication.setAttribute(Qt.AA_UseStyleSheetPropagationInPropertyAnimation, True)
+    # Qt 6.12 removed AA_DisableWindowContextHelpButton / AA_UseStyleSheetPropagationInPropertyAnimation
+    # (deprecated no-ops in Qt6) — set only attributes present in this build.
+    if hasattr(Qt, "AA_DisableWindowContextHelpButton"):
+        QCoreApplication.setAttribute(Qt.AA_DisableWindowContextHelpButton, True)
+    if hasattr(Qt, "AA_UseStyleSheetPropagationInPropertyAnimation"):
+        QCoreApplication.setAttribute(Qt.AA_UseStyleSheetPropagationInPropertyAnimation, True)
 
     # Optimize thread pool for concurrent downloads/network ops
     # This must be done before QApplication is created
