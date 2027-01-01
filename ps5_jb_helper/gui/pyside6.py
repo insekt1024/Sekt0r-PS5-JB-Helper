@@ -26,7 +26,7 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from PySide6.QtCore import QByteArray, QTimer, Qt, QPropertyAnimation, QEasingCurve, QRect, QCoreApplication, QThreadPool
+from PySide6.QtCore import QByteArray, QTimer, Qt, QPropertyAnimation, QEasingCurve, QRect, QCoreApplication, QThreadPool, QThread
 from PySide6.QtGui import QClipboard, QFont, QIcon, QColor
 from PySide6.QtWidgets import QGraphicsOpacityEffect
 from PySide6.QtWidgets import (
@@ -319,6 +319,14 @@ class AppWindow(QWidget):
         return s.format(**kw) if kw else s
 
     def _notify(self, message: str, level: str = "info") -> None:
+        # Qt widgets may only be touched on the GUI thread. Worker threads
+        # call this from download/update code paths — route via the queue.
+        if QThread.currentThread() is not self.thread():
+            try:
+                self.q.put(("notify", message, level))
+            except Exception:
+                pass
+            return
         toast = _Toast(self, message, level)
         toast.setFixedWidth(420)
         self._toast_appear(toast)
@@ -1609,6 +1617,8 @@ class AppWindow(QWidget):
                                 self.cmb_if.setCurrentIndex(i)
                                 break
                     self.update_dns_label()
+                elif kind == "notify":
+                    self._notify(rest[0], rest[1] if len(rest) > 1 else "info")
                 elif kind == "selftest_done":
                     ok = rest[0]
                     self.q.put(("log", self.t("test_pass") if ok else self.t("test_fail")))
@@ -1617,7 +1627,14 @@ class AppWindow(QWidget):
                     self.btn_test_srv.setEnabled(True)
         except queue.Empty:
             pass
-        self._drain_timer.start(100)
+        except Exception:  # noqa: BLE001 — never let a drain error kill the timer
+            try:
+                import logging
+                logging.getLogger(__name__).exception("drain error")
+            except Exception:
+                pass
+        finally:
+            self._drain_timer.start(100)
 
 
 # ─── entry point ───────────────────────────────────────────────────────────
